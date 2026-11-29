@@ -1,0 +1,235 @@
+export type LanguageMode = 'en' | 'ur';
+
+export type DismissalType =
+  | 'bowled'
+  | 'caught'
+  | 'lbw'
+  | 'run_out'
+  | 'stumped';
+
+export type ExtraType = 'none' | 'wide' | 'noball' | 'bye' | 'legbye';
+
+export interface PlayerProfile {
+  id: string;
+  name: string;
+  nameUr: string;
+  team: string;
+  role: 'Batter' | 'Bowler' | 'All-Rounder' | 'Wicket-Keeper';
+  battingStyle: string;
+  bowlingStyle: string;
+  matches: number;
+  innings: number;
+  runs: number;
+  ballsFaced: number;
+  fours: number;
+  sixes: number;
+  highScore: number;
+  notOuts: number;
+  wickets: number;
+  ballsBowled: number;
+  runsConceded: number;
+  bestBowlingWickets: number;
+  bestBowlingRuns: number;
+}
+
+export interface BatterMatchLine {
+  playerId: string;
+  name: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  isOut: boolean;
+  dismissalText: string;
+}
+
+export interface BowlerMatchLine {
+  playerId: string;
+  name: string;
+  legalBalls: number;
+  maidens: number;
+  runsConceded: number;
+  wickets: number;
+  wides: number;
+  noBalls: number;
+}
+
+export interface FallOfWicket {
+  wicketNumber: number;
+  score: number;
+  overs: string;
+  batterName: string;
+  dismissalText: string;
+}
+
+export interface PlayerStatDelta {
+  playerId: string;
+  runs?: number;
+  ballsFaced?: number;
+  fours?: number;
+  sixes?: number;
+  isOutAdded?: number;
+  prevHighScore?: number;
+  wickets?: number;
+  ballsBowled?: number;
+  runsConceded?: number;
+  prevBestWickets?: number;
+  prevBestRuns?: number;
+}
+
+export interface BallEvent {
+  id: string;
+  overNumber: number; // 0-indexed over
+  ballInOver: number; // 1-indexed legal ball or extra
+  label: string; // "0", "4", "6", "W", "1wd", "2nb", etc.
+  runsOffBat: number;
+  extras: number;
+  extraType: ExtraType;
+  isLegal: boolean;
+  isWicket: boolean;
+  dismissalType?: DismissalType;
+  batterId: string;
+  batterName: string;
+  nonStrikerId: string;
+  bowlerId: string;
+  bowlerName: string;
+  commentaryEn: string;
+  commentaryUr: string;
+  shotAngleDeg?: number; // 0-359 for wagon wheel
+  shotDistancePct?: number; // 20-100
+  timestamp: string;
+  prevStrikerId: string;
+  prevNonStrikerId: string;
+  prevBowlerId: string;
+  prevBatterLine: BatterMatchLine;
+  prevBowlerLine: BowlerMatchLine;
+  playerDeltas: PlayerStatDelta[];
+}
+
+export interface InningsState {
+  inningsNumber: 1 | 2;
+  battingTeam: string;
+  bowlingTeam: string;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  extras: {
+    wides: number;
+    noBalls: number;
+    byes: number;
+    legByes: number;
+  };
+  strikerId: string;
+  nonStrikerId: string;
+  bowlerId: string;
+  batters: BatterMatchLine[];
+  bowlers: BowlerMatchLine[];
+  fallOfWickets: FallOfWicket[];
+  ballHistory: BallEvent[];
+}
+
+export interface MatchState {
+  id: string;
+  title: string;
+  venue: string;
+  format: 'T20' | 'ODI' | 'T10';
+  oversLimit: number;
+  status: 'live' | 'scheduled' | 'completed';
+  teamA: string;
+  teamAShort: string;
+  teamB: string;
+  teamBShort: string;
+  teamAPlayers: string[];
+  teamBPlayers: string[];
+  currentInningsIndex: 0 | 1;
+  innings: InningsState[];
+  targetScore?: number;
+  resultText?: string;
+}
+
+export interface BenchmarkApp {
+  id: string;
+  appName: string;
+  category: string;
+  liveScoringScore: number;
+  broadcastScore: number;
+  analyticsScore: number;
+  statsAutomationScore: number;
+  strengths: string[];
+  gaps: string[];
+  verdictEn: string;
+  verdictUr: string;
+  analyzedAt: string;
+}
+
+export type UpgradeWidgetType =
+  | 'dls_calculator'
+  | 'super_over_sim'
+  | 'run_predictor'
+  | 'custom_insight';
+
+export interface AgentUpgrade {
+  id: string;
+  version: string;
+  title: string;
+  titleUr: string;
+  summary: string;
+  summaryUr: string;
+  widgetType: UpgradeWidgetType;
+  promptRule: string;
+  installed: boolean;
+  enabled: boolean;
+  installedAt?: string;
+  customConfig?: {
+    formulaHint?: string;
+    metricLabel?: string;
+    parameters?: string[];
+  };
+}
+
+export interface AgentCommandLog {
+  id: string;
+  command: string;
+  language: LanguageMode;
+  reply: string;
+  executedActions: string[];
+  timestamp: string;
+  status: 'success' | 'error';
+}
+
+export interface BroadcastConfig {
+  theme: 'emerald' | 'slate' | 'amber';
+  sponsorText: string;
+  tickerText: string;
+  showWinProbability: boolean;
+  showLastSixBalls: boolean;
+  showTicker: boolean;
+  showCommentaryPill: boolean;
+}
+
+export interface TournamentStanding {
+  team: string;
+  shortName: string;
+  played: number;
+  won: number;
+  lost: number;
+  nrr: number;
+  points: number;
+}
+
+export interface AgentState {
+  version: string;
+  capabilities: string[];
+  upgrades: AgentUpgrade[];
+  commandLogs: AgentCommandLog[];
+}
+
+export interface AppStore {
+  matches: MatchState[];
+  activeMatchId: string;
+  players: PlayerProfile[];
+  benchmarks: BenchmarkApp[];
+  agentState: AgentState;
+  broadcastConfig: BroadcastConfig;
+  standings: TournamentStanding[];
+}

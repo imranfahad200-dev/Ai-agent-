@@ -1,0 +1,8 @@
+{
+  "name": "CricAgent Studio",
+  "description": "Self-upgrading AI cricket agent for app benchmarking, live ball-by-ball scoring, TV broadcast overlays, and automated player statistics across mobile and laptop.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
