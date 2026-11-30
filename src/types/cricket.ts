@@ -166,7 +166,44 @@ export type UpgradeWidgetType =
   | 'dls_calculator'
   | 'super_over_sim'
   | 'run_predictor'
-  | 'custom_insight';
+  | 'custom_insight'
+  | 'fullstack_module';
+
+export interface EvolvedFieldSpec {
+  key: string;
+  label: string;
+  labelUr: string;
+  type: 'number' | 'text';
+  defaultValue: number | string;
+}
+
+export interface EvolvedComputationConfig {
+  mode:
+    | 'run_rate_projection'
+    | 'nrr_delta'
+    | 'pressure_score'
+    | 'bowler_matchup'
+    | 'target_chase_advisor';
+  metricLabel: string;
+  metricLabelUr: string;
+  unit: string;
+  multiplier: number;
+}
+
+export interface FullStackEvolutionMeta {
+  slug: string;
+  componentName: string;
+  endpoint: string;
+  backendFile: string;
+  frontendFile: string;
+  tscVerified: boolean;
+  actionLabel: string;
+  actionLabelUr: string;
+  inputFields: EvolvedFieldSpec[];
+  computation: EvolvedComputationConfig;
+  backendCodePreview?: string;
+  frontendCodePreview?: string;
+}
 
 export interface AgentUpgrade {
   id: string;
@@ -185,6 +222,7 @@ export interface AgentUpgrade {
     metricLabel?: string;
     parameters?: string[];
   };
+  evolution?: FullStackEvolutionMeta;
 }
 
 export interface AgentCommandLog {

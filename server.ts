@@ -1,7 +1,9 @@
 import 'dotenv/config';
+import { execFile } from 'child_process';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
+import { promisify } from 'util';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createSeedStore } from './src/data/seedData';
@@ -17,9 +19,21 @@ import {
   scanStoreIntegrity,
 } from './src/utils/selfHealEngine';
 import {
+  buildEvolutionMeta,
+  executeEvolvedBackendLogic,
+  generateBackendExtensionSource,
+  generateBackendRegistrySource,
+  generateFrontendExtensionSource,
+  generateFrontendRegistrySource,
+  sanitizeSlug,
+  type FullStackUpgradeBlueprint,
+} from './src/utils/selfEvolutionEngine';
+import {
   createDefaultSkills,
   executeAgentSkill,
 } from './src/utils/skillsEngine';
+
+const execFileAsync = promisify(execFile);
 import type {
   AgentCommandLog,
   AgentSkill,
@@ -123,6 +137,301 @@ async function generateWithFallback(
     }
   }
   throw lastError;
+}
+
+async function generateJsonWithFallback<T>(
+  ai: GoogleGenAI,
+  params: Omit<Parameters<GoogleGenAI['models']['generateContent']>[0], 'model'>
+): Promise<T> {
+  const models = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+  let lastError: unknown;
+  for (let i = 0; i < models.length; i += 1) {
+    try {
+      const resp = await ai.models.generateContent({
+        ...params,
+        config: {
+          maxOutputTokens: 4096,
+          ...params.config,
+        },
+        model: models[i],
+      });
+      const rawText = (resp.text ?? '{}').trim();
+      return JSON.parse(rawText) as T;
+    } catch (err) {
+      lastError = err;
+      if (i === models.length - 1) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  throw lastError;
+}
+
+const SERVER_EXT_DIR = path.resolve(process.cwd(), 'server_extensions');
+const CLIENT_EXT_DIR = path.resolve(process.cwd(), 'src/agent_extensions');
+
+async function verifyTypeScriptClean(): Promise<boolean> {
+  const tscBin = path.resolve(process.cwd(), 'node_modules/.bin/tsc');
+  try {
+    await execFileAsync(tscBin, ['--noEmit'], {
+      cwd: process.cwd(),
+      timeout: 25000,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getAllEvolvedSlugs(store: AppStore): string[] {
+  return store.agentState.upgrades
+    .map((u) => u.evolution?.slug)
+    .filter((s): s is string => Boolean(s));
+}
+
+async function evolveFullStackUpgrade(
+  store: AppStore,
+  instruction: string,
+  preset?: Partial<{
+    title: string;
+    titleUr: string;
+    summary: string;
+    summaryUr: string;
+    promptRule: string;
+  }>
+): Promise<AgentUpgrade> {
+  const ai = getGeminiClient();
+  const existingTitles = store.agentState.upgrades
+    .map((u) => u.title)
+    .join(', ');
+  const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);
+  const prompt = `You are the Full-Stack Self-Upgrade Architect inside CricAgent Studio (v${store.agentState.version}).
+Existing upgrades: ${existingTitles}.
+Active Match: ${activeMatch?.title ?? 'Live T20 Match'}.
+User Self-Upgrade Command: "${instruction}".
+
+Design a real FULL-STACK upgrade module that adds BOTH:
+1) A backend REST API endpoint (/api/ext/<slug>) with 2 typed inputFields and a computation mode
+2) A frontend interactive React widget (src/agent_extensions/<slug>.tsx) calling that endpoint.
+
+Pick computationMode from: "run_rate_projection", "nrr_delta", "pressure_score", "bowler_matchup", "target_chase_advisor".
+Provide concise English + Urdu titles, summaries, action labels, 2 inputFields (key, label, labelUr, type: "number", defaultValue), metricLabel, metricLabelUr, unit, multiplier (number like 1.0), and promptRule.`;
+
+  const parsed = await generateJsonWithFallback<{
+    slug?: string;
+    title?: string;
+    titleUr?: string;
+    summary?: string;
+    summaryUr?: string;
+    promptRule?: string;
+    actionLabel?: string;
+    actionLabelUr?: string;
+    computationMode?: string;
+    metricLabel?: string;
+    metricLabelUr?: string;
+    unit?: string;
+    multiplier?: number;
+    inputFields?: Array<{
+      key: string;
+      label: string;
+      labelUr: string;
+      defaultValue: number;
+    }>;
+  }>(ai, {
+    contents: prompt,
+    config: {
+      maxOutputTokens: 4096,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          slug: { type: Type.STRING },
+          title: { type: Type.STRING },
+          titleUr: { type: Type.STRING },
+          summary: { type: Type.STRING },
+          summaryUr: { type: Type.STRING },
+          promptRule: { type: Type.STRING },
+          actionLabel: { type: Type.STRING },
+          actionLabelUr: { type: Type.STRING },
+          computationMode: { type: Type.STRING },
+          metricLabel: { type: Type.STRING },
+          metricLabelUr: { type: Type.STRING },
+          unit: { type: Type.STRING },
+          multiplier: { type: Type.NUMBER },
+          inputFields: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                key: { type: Type.STRING },
+                label: { type: Type.STRING },
+                labelUr: { type: Type.STRING },
+                defaultValue: { type: Type.NUMBER },
+              },
+              required: ['key', 'label', 'labelUr', 'defaultValue'],
+            },
+          },
+        },
+        required: [
+          'slug',
+          'title',
+          'titleUr',
+          'summary',
+          'summaryUr',
+          'promptRule',
+          'actionLabel',
+          'actionLabelUr',
+          'computationMode',
+        ],
+      },
+    },
+  });
+
+  const validModes = [
+    'run_rate_projection',
+    'nrr_delta',
+    'pressure_score',
+    'bowler_matchup',
+    'target_chase_advisor',
+  ] as const;
+  const safeMode = validModes.includes(
+    parsed.computationMode as (typeof validModes)[number]
+  )
+    ? (parsed.computationMode as (typeof validModes)[number])
+    : 'run_rate_projection';
+
+  const existingSlugs = new Set(getAllEvolvedSlugs(store));
+  let baseSlug = sanitizeSlug(parsed.slug || parsed.title || 'custom_module');
+  if (existingSlugs.has(baseSlug)) {
+    baseSlug = sanitizeSlug(`${baseSlug}_${Date.now().toString().slice(-4)}`);
+  }
+
+  const fields =
+    parsed.inputFields && parsed.inputFields.length > 0
+      ? parsed.inputFields.slice(0, 3).map((f, idx) => ({
+          key: sanitizeSlug(f.key || `param_${idx + 1}`),
+          label: f.label || `Parameter ${idx + 1}`,
+          labelUr: f.labelUr || `پیرامیٹر ${idx + 1}`,
+          type: 'number' as const,
+          defaultValue: Number.isFinite(Number(f.defaultValue))
+            ? Number(f.defaultValue)
+            : 8,
+        }))
+      : [
+          {
+            key: 'target_rpo',
+            label: 'Target Run Rate',
+            labelUr: 'مطلوبہ رن ریٹ',
+            type: 'number' as const,
+            defaultValue: 9.5,
+          },
+          {
+            key: 'risk_factor',
+            label: 'Aggression Level',
+            labelUr: 'جارحیت کی سطح',
+            type: 'number' as const,
+            defaultValue: 5,
+          },
+        ];
+
+  const blueprint: FullStackUpgradeBlueprint = {
+    slug: baseSlug,
+    title: preset?.title || parsed.title || 'Self-Evolved Full-Stack Module',
+    titleUr:
+      preset?.titleUr || parsed.titleUr || 'خودکار فل اسٹیک اپ گریڈ ماڈیول',
+    summary:
+      preset?.summary ||
+      parsed.summary ||
+      'Synthesized backend API and frontend React widget.',
+    summaryUr:
+      preset?.summaryUr ||
+      parsed.summaryUr ||
+      'ایجنٹ نے خودکار طور پر بیک اینڈ API اور فرنٹ اینڈ UI تیار کی۔',
+    promptRule:
+      preset?.promptRule ||
+      parsed.promptRule ||
+      'Use this evolved full-stack module in match decisions.',
+    actionLabel: parsed.actionLabel || 'Run Backend Analysis',
+    actionLabelUr: parsed.actionLabelUr || 'بیک اینڈ تجزیہ چلائیں',
+    inputFields: fields,
+    computation: {
+      mode: safeMode,
+      metricLabel: parsed.metricLabel || parsed.title || 'Tactical Metric',
+      metricLabelUr: parsed.metricLabelUr || parsed.titleUr || 'حکمتِ عملی میٹرک',
+      unit: parsed.unit || 'pts',
+      multiplier:
+        Number.isFinite(Number(parsed.multiplier)) && Number(parsed.multiplier) > 0
+          ? Number(parsed.multiplier)
+          : 1,
+    },
+  };
+
+  const backendCode = generateBackendExtensionSource(blueprint);
+  const frontendCode = generateFrontendExtensionSource(blueprint);
+  const nextSlugs = [...getAllEvolvedSlugs(store), blueprint.slug];
+  const nextBackendReg = generateBackendRegistrySource(nextSlugs);
+  const nextFrontendReg = generateFrontendRegistrySource(nextSlugs);
+
+  fs.mkdirSync(SERVER_EXT_DIR, { recursive: true });
+  fs.mkdirSync(CLIENT_EXT_DIR, { recursive: true });
+
+  const backendFilePath = path.join(SERVER_EXT_DIR, `${blueprint.slug}.ts`);
+  const frontendFilePath = path.join(CLIENT_EXT_DIR, `${blueprint.slug}.tsx`);
+  const backendRegPath = path.join(SERVER_EXT_DIR, 'registry.ts');
+  const frontendRegPath = path.join(CLIENT_EXT_DIR, 'registry.ts');
+
+  const prevBackendReg = fs.existsSync(backendRegPath)
+    ? fs.readFileSync(backendRegPath, 'utf8')
+    : null;
+  const prevFrontendReg = fs.existsSync(frontendRegPath)
+    ? fs.readFileSync(frontendRegPath, 'utf8')
+    : null;
+
+  fs.writeFileSync(backendFilePath, backendCode, 'utf8');
+  fs.writeFileSync(frontendFilePath, frontendCode, 'utf8');
+  fs.writeFileSync(backendRegPath, nextBackendReg, 'utf8');
+  fs.writeFileSync(frontendRegPath, nextFrontendReg, 'utf8');
+
+  const tscOk = await verifyTypeScriptClean();
+  if (!tscOk) {
+    // Automatic rollback if generated TypeScript fails verification
+    if (fs.existsSync(backendFilePath)) fs.unlinkSync(backendFilePath);
+    if (fs.existsSync(frontendFilePath)) fs.unlinkSync(frontendFilePath);
+    if (prevBackendReg !== null) fs.writeFileSync(backendRegPath, prevBackendReg, 'utf8');
+    if (prevFrontendReg !== null) fs.writeFileSync(frontendRegPath, prevFrontendReg, 'utf8');
+    throw new Error(
+      'Generated full-stack upgrade failed TypeScript verification and was safely rolled back.'
+    );
+  }
+
+  const nextVersion = bumpMinorVersion(store.agentState.version);
+  const upgrade: AgentUpgrade = {
+    id: `upg_${Date.now()}`,
+    version: nextVersion,
+    title: blueprint.title,
+    titleUr: blueprint.titleUr,
+    summary: blueprint.summary,
+    summaryUr: blueprint.summaryUr,
+    widgetType: 'fullstack_module',
+    promptRule: blueprint.promptRule,
+    installed: true,
+    enabled: true,
+    installedAt: new Date().toISOString(),
+    evolution: buildEvolutionMeta(
+      blueprint,
+      tscOk,
+      backendCode,
+      frontendCode
+    ),
+  };
+
+  store.agentState.upgrades.unshift(upgrade);
+  store.agentState.version = nextVersion;
+  if (!store.agentState.capabilities.includes(upgrade.title)) {
+    store.agentState.capabilities.push(upgrade.title);
+  }
+  return upgrade;
 }
 
 function syncBroadcastTicker(store: AppStore): void {
@@ -719,99 +1028,22 @@ Last Ball: ${latestBall ? `${latestBall.label} - ${latestBall.batterName} facing
         return;
       }
 
-      // Synthesize a new self-upgrade with Gemini
-      const ai = getGeminiClient();
-      const existingTitles = store.agentState.upgrades
-        .map((u) => u.title)
-        .join(', ');
-      const prompt = `You are the Self-Upgrade Architect inside CricAgent Studio (current version ${store.agentState.version}).
-Existing upgrades: ${existingTitles}.
-User upgrade request (or gap to close): "${instruction?.trim() || 'Analyze current cricket app benchmarks and propose the highest-impact new cricket scoring/broadcasting/analytics upgrade module'}".
-Design a concrete, practical cricket feature upgrade module. Pick widgetType from: "dls_calculator", "super_over_sim", "run_predictor", or "custom_insight". Provide bilingual English + Urdu titles and summaries, a promptRule that upgrades the AI Agent's future reasoning, and customConfig parameters.`;
+      // Synthesize a full-stack (Backend + Frontend) self-upgrade
+      const newUpgrade = await evolveFullStackUpgrade(
+        store,
+        instruction?.trim() ||
+          'Analyze current cricket app benchmarks and build a high-impact full-stack live scoring or broadcasting upgrade module'
+      );
 
-      const response = await generateWithFallback(ai, {
-        contents: prompt,
-        config: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              title: { type: Type.STRING },
-              titleUr: { type: Type.STRING },
-              summary: { type: Type.STRING },
-              summaryUr: { type: Type.STRING },
-              widgetType: { type: Type.STRING },
-              promptRule: { type: Type.STRING },
-              metricLabel: { type: Type.STRING },
-              formulaHint: { type: Type.STRING },
-              parameters: { type: Type.ARRAY, items: { type: Type.STRING } },
-            },
-            required: [
-              'title',
-              'titleUr',
-              'summary',
-              'summaryUr',
-              'widgetType',
-              'promptRule',
-            ],
-          },
-        },
-      });
-
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
-        title: string;
-        titleUr: string;
-        summary: string;
-        summaryUr: string;
-        widgetType: string;
-        promptRule: string;
-        metricLabel?: string;
-        formulaHint?: string;
-        parameters?: string[];
-      };
-
-      const validWidgetTypes = [
-        'dls_calculator',
-        'super_over_sim',
-        'run_predictor',
-        'custom_insight',
-      ];
-      const safeWidgetType = validWidgetTypes.includes(parsed.widgetType)
-        ? (parsed.widgetType as AgentUpgrade['widgetType'])
-        : 'custom_insight';
-
-      const nextVersion = bumpMinorVersion(store.agentState.version);
-      const newUpgrade: AgentUpgrade = {
-        id: `upg_${Date.now()}`,
-        version: nextVersion,
-        title: parsed.title,
-        titleUr: parsed.titleUr,
-        summary: parsed.summary,
-        summaryUr: parsed.summaryUr,
-        widgetType: safeWidgetType,
-        promptRule: parsed.promptRule,
-        installed: true,
-        enabled: true,
-        installedAt: new Date().toISOString(),
-        customConfig: {
-          metricLabel: parsed.metricLabel ?? parsed.title,
-          formulaHint: parsed.formulaHint ?? parsed.summary,
-          parameters: parsed.parameters ?? ['Overs', 'Run Rate', 'Wickets'],
-        },
-      };
-
-      store.agentState.upgrades.unshift(newUpgrade);
-      store.agentState.version = nextVersion;
-      store.agentState.capabilities.push(newUpgrade.title);
       store.agentState.commandLogs.unshift({
         id: `log_${Date.now()}`,
-        command: instruction?.trim() || 'Self-Upgrade Synthesis',
+        command: instruction?.trim() || 'Full-Stack Self-Upgrade',
         language: /[\u0600-\u06FF]/.test(instruction ?? '') ? 'ur' : 'en',
-        reply: `Self-upgrade v${nextVersion} installed: ${newUpgrade.title} (${newUpgrade.titleUr}).`,
+        reply: `Full-stack self-upgrade v${newUpgrade.version} deployed: ${newUpgrade.title} (${newUpgrade.titleUr}).`,
         executedActions: [
-          `Synthesized module: ${newUpgrade.title}`,
-          `Upgraded Agent version to v${nextVersion}`,
-          `Injected new reasoning rule into Agent prompt`,
+          `Generated & verified backend endpoint: ${newUpgrade.evolution?.endpoint}`,
+          `Generated & verified frontend component: ${newUpgrade.evolution?.frontendFile}`,
+          `Upgraded Agent version to v${newUpgrade.version}`,
         ],
         timestamp: new Date().toISOString(),
         status: 'success',
@@ -825,6 +1057,73 @@ Design a concrete, practical cricket feature upgrade module. Pick widgetType fro
           err instanceof Error ? err.message : 'Self-upgrade execution failed',
       });
     }
+  });
+
+  // Dynamic Backend Extension Router: executes agent-evolved endpoints (/api/ext/:slug)
+  app.post('/api/ext/:slug', (req, res) => {
+    store = normalizeStore(store);
+    const slug = sanitizeSlug(req.params.slug || '');
+    const upgrade = store.agentState.upgrades.find(
+      (u) => u.evolution?.slug === slug && u.installed && u.enabled
+    );
+    if (!upgrade?.evolution) {
+      res.status(404).json({ error: `Extension endpoint /api/ext/${slug} not found or disabled.` });
+      return;
+    }
+    const { inputs } = (req.body ?? {}) as {
+      inputs?: Record<string, number | string>;
+    };
+    const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);
+    const result = executeEvolvedBackendLogic(
+      upgrade.evolution.computation,
+      activeMatch,
+      store.players,
+      inputs ?? {}
+    );
+    res.json({
+      endpoint: upgrade.evolution.endpoint,
+      backendFile: upgrade.evolution.backendFile,
+      ...result,
+    });
+  });
+
+  // Rollback an evolved full-stack module cleanly from backend & frontend
+  app.post('/api/agent/evolve/rollback', (req, res) => {
+    store = normalizeStore(store);
+    const { upgradeId } = req.body as { upgradeId: string };
+    const target = store.agentState.upgrades.find((u) => u.id === upgradeId);
+    if (!target) {
+      res.status(404).json({ error: 'Upgrade module not found' });
+      return;
+    }
+    const slug = target.evolution?.slug;
+    store.agentState.upgrades = store.agentState.upgrades.filter(
+      (u) => u.id !== upgradeId
+    );
+    store.agentState.capabilities = store.agentState.capabilities.filter(
+      (c) => c !== target.title
+    );
+
+    if (slug) {
+      const backendFile = path.join(SERVER_EXT_DIR, `${slug}.ts`);
+      const frontendFile = path.join(CLIENT_EXT_DIR, `${slug}.tsx`);
+      if (fs.existsSync(backendFile)) fs.unlinkSync(backendFile);
+      if (fs.existsSync(frontendFile)) fs.unlinkSync(frontendFile);
+      const remainingSlugs = getAllEvolvedSlugs(store);
+      fs.writeFileSync(
+        path.join(SERVER_EXT_DIR, 'registry.ts'),
+        generateBackendRegistrySource(remainingSlugs),
+        'utf8'
+      );
+      fs.writeFileSync(
+        path.join(CLIENT_EXT_DIR, 'registry.ts'),
+        generateFrontendRegistrySource(remainingSlugs),
+        'utf8'
+      );
+    }
+
+    saveStore(store);
+    res.json({ store });
   });
 
   // Autonomous Self-Healing Debug System: Full integrity scan & auto-repair
@@ -1258,6 +1557,34 @@ Return concise, crisp fields.`;
       /[\u0600-\u06FF]/.test(command) || language === 'ur';
 
     try {
+      const isDirectSelfUpgrade =
+        /خود کو اپ\s?گریڈ|اپ\s?گریڈ کرو|upgrade yourself|self[- ]?upgrade/i.test(
+          command
+        );
+
+      if (isDirectSelfUpgrade) {
+        const evolved = await evolveFullStackUpgrade(store, command.trim());
+        const logEntry: AgentCommandLog = {
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply: isUrduInput
+            ? `ایجنٹ کامیابی سے v${evolved.version} پر اپ گریڈ ہو گیا: "${evolved.titleUr}" کے لیے بیک اینڈ API (${evolved.evolution?.endpoint}) اور فرنٹ اینڈ کمپوننٹ (${evolved.evolution?.frontendFile}) بنا کر TypeScript سے تصدیق کر دی گئی ہے۔`
+            : `Agent upgraded to v${evolved.version}: generated and TypeScript-verified backend API (${evolved.evolution?.endpoint}) and frontend component (${evolved.evolution?.frontendFile}) for "${evolved.title}".`,
+          executedActions: [
+            `Full-Stack Self-Upgrade v${evolved.version}`,
+            `Backend endpoint: ${evolved.evolution?.endpoint}`,
+            `Frontend widget: ${evolved.evolution?.frontendFile}`,
+          ],
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        };
+        store.agentState.commandLogs.unshift(logEntry);
+        saveStore(store);
+        res.json({ store, log: logEntry, upgrade: evolved });
+        return;
+      }
+
       const ai = getGeminiClient();
       const activeMatch = store.matches.find(
         (m) => m.id === store.activeMatchId
@@ -1291,16 +1618,20 @@ Also return concrete executable "actions" that mutate the live app whenever the 
 2) update broadcast ticker/sponsor/theme ("UPDATE_BROADCAST" with tickerText, sponsorText, theme)
 3) create a match ("CREATE_MATCH" with teamA, teamB, venue, format)
 4) benchmark/review a cricket app ("BENCHMARK_APP" with appName, category, liveScoringScore, broadcastScore, analyticsScore, statsAutomationScore, verdictEn, verdictUr)
-5) upgrade yourself or add a new capability ("SELF_UPGRADE" with upgradeTitle, upgradeTitleUr, upgradeSummary, upgradeSummaryUr, widgetType, promptRule)
+5) upgrade yourself or add a new full-stack backend+frontend capability ("SELF_UPGRADE" with upgradeTitle, upgradeTitleUr, upgradeSummary, upgradeSummaryUr, widgetType, promptRule) — ALWAYS pick SELF_UPGRADE when user says "خود کو اپ گریڈ کرو" or "upgrade yourself"
 6) boost/update a player's career stat note or add a player ("ADD_PLAYER" with playerName, playerTeam, playerRole)
 7) scan, debug, or auto-fix errors in the app ("SCAN_AND_AUTOFIX" with errorMessage)
 8) develop & register a new reusable skill ("DEVELOP_SKILL" with skillName, skillNameUr, skillCategory, skillDescription, skillDescriptionUr, skillPromptRule)
-If the command is informational/analytical, return actions: [] and give a sharp, helpful cricket answer.`;
+Keep "reply" concise (1-2 crisp sentences, under 40 words) and keep all string fields short; NEVER write source code or markdown inside JSON fields (the TypeScript compiler pipeline generates the code files separately). If the command is informational/analytical, return actions: [] and give a sharp, helpful cricket answer.`;
 
-      const response = await generateWithFallback(ai, {
+      const parsed = await generateJsonWithFallback<{
+        reply: string;
+        actions: Array<Record<string, unknown>>;
+      }>(ai, {
         contents: command.trim(),
         config: {
           systemInstruction: systemContext,
+          maxOutputTokens: 4096,
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -1355,11 +1686,6 @@ If the command is informational/analytical, return actions: [] and give a sharp,
           },
         },
       });
-
-      const parsed = JSON.parse((response.text ?? '{}').trim()) as {
-        reply: string;
-        actions: Array<Record<string, unknown>>;
-      };
 
       const executedDescriptions: string[] = [];
 
@@ -1507,60 +1833,30 @@ If the command is informational/analytical, return actions: [] and give a sharp,
           store.benchmarks.unshift(bench);
           executedDescriptions.push(`Benchmarked app: ${bench.appName}`);
         } else if (type === 'SELF_UPGRADE') {
-          const nextVer = bumpMinorVersion(store.agentState.version);
-          const validW = [
-            'dls_calculator',
-            'super_over_sim',
-            'run_predictor',
-            'custom_insight',
-          ];
-          const wType = validW.includes(String(act.widgetType))
-            ? (act.widgetType as AgentUpgrade['widgetType'])
-            : 'custom_insight';
-          const upg: AgentUpgrade = {
-            id: `upg_${Date.now()}`,
-            version: nextVer,
+          const evolved = await evolveFullStackUpgrade(store, command.trim(), {
             title:
-              typeof act.upgradeTitle === 'string'
+              typeof act.upgradeTitle === 'string' && act.upgradeTitle
                 ? act.upgradeTitle
-                : 'AI Synthesized Cricket Module',
+                : undefined,
             titleUr:
-              typeof act.upgradeTitleUr === 'string'
+              typeof act.upgradeTitleUr === 'string' && act.upgradeTitleUr
                 ? act.upgradeTitleUr
-                : 'خودکار اپ گریڈ ماڈیول',
+                : undefined,
             summary:
-              typeof act.upgradeSummary === 'string'
+              typeof act.upgradeSummary === 'string' && act.upgradeSummary
                 ? act.upgradeSummary
-                : 'Added via command self-upgrade.',
+                : undefined,
             summaryUr:
-              typeof act.upgradeSummaryUr === 'string'
+              typeof act.upgradeSummaryUr === 'string' && act.upgradeSummaryUr
                 ? act.upgradeSummaryUr
-                : 'صارف کی کمانڈ سے خودکار اپ گریڈ شامل کیا گیا۔',
-            widgetType: wType,
+                : undefined,
             promptRule:
-              typeof act.promptRule === 'string'
+              typeof act.promptRule === 'string' && act.promptRule
                 ? act.promptRule
-                : 'Apply new tactical insights in all match commands.',
-            installed: true,
-            enabled: true,
-            installedAt: new Date().toISOString(),
-            customConfig: {
-              metricLabel:
-                typeof act.upgradeTitle === 'string'
-                  ? act.upgradeTitle
-                  : 'Custom Metric',
-              formulaHint:
-                typeof act.upgradeSummary === 'string'
-                  ? act.upgradeSummary
-                  : 'Live tactical calculation',
-              parameters: ['Overs', 'Runs', 'Wickets'],
-            },
-          };
-          store.agentState.upgrades.unshift(upg);
-          store.agentState.version = nextVer;
-          store.agentState.capabilities.push(upg.title);
+                : undefined,
+          });
           executedDescriptions.push(
-            `Self-upgraded Agent to v${nextVer}: ${upg.title}`
+            `Full-Stack Self-Upgrade v${evolved.version}: Backend ${evolved.evolution?.endpoint} + Frontend ${evolved.evolution?.frontendFile}`
           );
         } else if (type === 'ADD_PLAYER' && typeof act.playerName === 'string') {
           const created: PlayerProfile = {

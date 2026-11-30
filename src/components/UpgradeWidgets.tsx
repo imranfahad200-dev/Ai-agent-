@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Code2, Play, RotateCcw, Server } from 'lucide-react';
 import type { AgentUpgrade, LanguageMode, MatchState } from '../types/cricket';
 import {
   calcCurrentRunRate,
@@ -9,12 +10,240 @@ interface UpgradeWidgetsProps {
   upgrades: AgentUpgrade[];
   match: MatchState | undefined;
   language: LanguageMode;
+  onRollbackUpgrade?: (upgradeId: string) => Promise<void>;
 }
+
+interface EvolvedApiResult {
+  primaryMetric: string;
+  secondaryMetric: string;
+  recommendationEn: string;
+  recommendationUr: string;
+  computedAt: string;
+}
+
+const EvolvedModuleCard: React.FC<{
+  upg: AgentUpgrade;
+  language: LanguageMode;
+  onRollbackUpgrade?: (upgradeId: string) => Promise<void>;
+}> = ({ upg, language, onRollbackUpgrade }) => {
+  const evo = upg.evolution!;
+  const [inputs, setInputs] = useState<Record<string, number | string>>(() =>
+    Object.fromEntries(evo.inputFields.map((f) => [f.key, f.defaultValue]))
+  );
+  const [running, setRunning] = useState(false);
+  const [rollingBack, setRollingBack] = useState(false);
+  const [showCode, setShowCode] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<EvolvedApiResult | null>(null);
+
+  const runBackend = async () => {
+    setRunning(true);
+    setError(null);
+    try {
+      const res = await fetch(evo.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inputs }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Extension execution failed');
+      }
+      setResult(data as EvolvedApiResult);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Backend call failed');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleRollback = async () => {
+    if (!onRollbackUpgrade || rollingBack) return;
+    setRollingBack(true);
+    setError(null);
+    try {
+      await onRollbackUpgrade(upg.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Rollback failed');
+      setRollingBack(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label={upg.title}
+      className="rounded-xl border border-emerald-200 bg-white p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h4 className="font-display text-base font-semibold text-slate-900">
+            {language === 'ur' ? upg.titleUr : upg.title}
+          </h4>
+          <p className="mt-1 text-xs text-slate-500">
+            {language === 'ur' ? upg.summaryUr : upg.summary}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
+            {evo.tscVerified ? 'Full-Stack · TS Verified' : 'Full-Stack'}
+          </span>
+          <span className="font-mono text-xs text-emerald-700 tabular-nums">
+            v{upg.version}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-mono text-slate-600">
+        <span className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5">
+          <Server className="h-3 w-3 text-emerald-700" aria-hidden="true" />
+          POST {evo.endpoint}
+        </span>
+        <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5">
+          {evo.frontendFile}
+        </span>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {evo.inputFields.map((field) => {
+          const inputId = `evo-${upg.id}-${field.key}`;
+          return (
+            <div key={field.key}>
+              <label
+                htmlFor={inputId}
+                className="block text-xs font-medium text-slate-600"
+              >
+                {language === 'ur' ? field.labelUr : field.label}
+              </label>
+              <input
+                id={inputId}
+                type={field.type === 'number' ? 'number' : 'text'}
+                step="any"
+                value={inputs[field.key] ?? ''}
+                onChange={(e) =>
+                  setInputs((prev) => ({
+                    ...prev,
+                    [field.key]:
+                      field.type === 'number'
+                        ? Number(e.target.value)
+                        : e.target.value,
+                  }))
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 font-mono text-sm tabular-nums focus:border-emerald-700 focus:outline-none"
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={runBackend}
+          disabled={running}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-50"
+        >
+          <Play className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>
+            {running
+              ? language === 'ur'
+                ? 'چل رہا ہے...'
+                : 'Running...'
+              : language === 'ur'
+                ? evo.actionLabelUr
+                : evo.actionLabel}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          aria-expanded={showCode}
+          onClick={() => setShowCode((v) => !v)}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100"
+        >
+          <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>
+            {language === 'ur' ? 'تبدیل شدہ فائلز دیکھیں' : 'Inspect Modified Files'}
+          </span>
+        </button>
+
+        {onRollbackUpgrade && (
+          <button
+            type="button"
+            onClick={handleRollback}
+            disabled={rollingBack}
+            aria-label={`Rollback ${upg.title}`}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:opacity-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {rollingBack
+                ? language === 'ur'
+                  ? 'واپس ہو رہا ہے...'
+                  : 'Rolling back...'
+                : language === 'ur'
+                  ? 'رول بیک'
+                  : 'Rollback'}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+        >
+          {error}
+        </div>
+      )}
+
+      {result && (
+        <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="font-mono text-lg font-bold text-emerald-900 tabular-nums">
+              {result.primaryMetric}
+            </span>
+            <span className="font-mono text-xs text-slate-700 tabular-nums">
+              {result.secondaryMetric}
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-800" dir="auto">
+            {language === 'ur'
+              ? result.recommendationUr
+              : result.recommendationEn}
+          </p>
+        </div>
+      )}
+
+      {showCode && (
+        <div className="mt-4 space-y-3 border-t border-slate-200 pt-3">
+          <div>
+            <div className="font-mono text-[11px] font-semibold text-slate-600">
+              Backend: {evo.backendFile}
+            </div>
+            <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] text-slate-100">
+              {evo.backendCodePreview || `// ${evo.backendFile}`}
+            </pre>
+          </div>
+          <div>
+            <div className="font-mono text-[11px] font-semibold text-slate-600">
+              Frontend: {evo.frontendFile}
+            </div>
+            <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] text-slate-100">
+              {evo.frontendCodePreview || `// ${evo.frontendFile}`}
+            </pre>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
 
 export const UpgradeWidgets: React.FC<UpgradeWidgetsProps> = ({
   upgrades,
   match,
   language,
+  onRollbackUpgrade,
 }) => {
   const activeUpgrades = upgrades.filter((u) => u.installed && u.enabled);
 
@@ -68,6 +297,17 @@ export const UpgradeWidgets: React.FC<UpgradeWidgetsProps> = ({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       {activeUpgrades.map((upg) => {
+        if (upg.widgetType === 'fullstack_module' && upg.evolution) {
+          return (
+            <EvolvedModuleCard
+              key={upg.id}
+              upg={upg}
+              language={language}
+              onRollbackUpgrade={onRollbackUpgrade}
+            />
+          );
+        }
+
         if (upg.widgetType === 'dls_calculator') {
           return (
             <section

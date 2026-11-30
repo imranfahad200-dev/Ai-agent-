@@ -28,6 +28,7 @@ interface AgentHubViewProps {
     upgradeId: string
   ) => Promise<void>;
   onSynthesizeUpgrade: (instruction: string) => Promise<void>;
+  onRollbackUpgrade: (upgradeId: string) => Promise<void>;
   onScanAndFixDebug: () => Promise<void>;
   onAutoFixDebugError: (payload: {
     errorMessage?: string;
@@ -48,6 +49,7 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
   onExecuteCommand,
   onInstallOrToggleUpgrade,
   onSynthesizeUpgrade,
+  onRollbackUpgrade,
   onScanAndFixDebug,
   onAutoFixDebugError,
   onToggleAutoFixDebug,
@@ -75,13 +77,13 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
           'اسکور میں 4 رنز کا اضافہ کرو اور بابر اعظم کے اسٹیٹس اپ ڈیٹ کرو',
           'لائیو براڈکاسٹ ٹکر کو اردو اور انگلش میں اپ ڈیٹ کرو',
           'CricClubs ایپ کا جائزہ لو اور بتاؤ اس میں کیا کمی ہے',
-          'خود کو اپ گریڈ کرو: پاور پلے اور ڈیتھ اوورز رن ریٹ کا نیا فیچر شامل کرو',
+          'خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ نیا پاور پلے پریشر میٹر بناؤ',
         ]
       : [
           'Score a 6 and update live broadcast ticker with milestone alert',
           'Review Stumps cricket app and compare with our broadcast tools',
           'Create a T20 match between Islamabad Titans and Peshawar Hawks',
-          'Upgrade yourself: add a Partnership Momentum & Pressure Index module',
+          'Upgrade yourself: add a backend API and frontend UI for Powerplay NRR Delta Lab',
         ];
 
   const handleSubmitCommand = async (e: React.FormEvent) => {
@@ -445,9 +447,16 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
             >
               <div>
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-mono font-semibold text-slate-600 tabular-nums">
-                    v{upg.version}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono font-semibold text-slate-600 tabular-nums">
+                      v{upg.version}
+                    </span>
+                    {upg.evolution && (
+                      <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+                        Backend + Frontend
+                      </span>
+                    )}
+                  </div>
                   <span
                     className={`font-medium ${
                       upg.installed && upg.enabled
@@ -470,6 +479,11 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
                   {language === 'ur' ? upg.summaryUr : upg.summary}
                 </p>
+                {upg.evolution && (
+                  <div className="mt-2 font-mono text-[11px] text-emerald-800 truncate">
+                    {upg.evolution.endpoint} · {upg.evolution.frontendFile}
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 pt-3 border-t border-slate-200/80">
@@ -510,6 +524,7 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
           upgrades={agentState.upgrades}
           match={activeMatch}
           language={language}
+          onRollbackUpgrade={onRollbackUpgrade}
         />
       </div>
     </div>

@@ -37,7 +37,7 @@ export const UI_COPY: Record<
     runCommand: 'Execute',
     selfUpgradeTitle: 'Self-Upgrade Engine',
     selfUpgradeSubtitle:
-      'Inspect active modules, install capabilities, or instruct the AI Agent to synthesize and deploy a new tool.',
+      'Inspect active modules or command the AI Agent to write, verify, and deploy real Backend API + Frontend UI upgrades inside itself.',
     proposeUpgrade: 'Synthesize Upgrade',
     installedModules: 'Active Upgrade Modules',
     liveScorerTitle: 'Live Match Scorer',
@@ -57,9 +57,9 @@ export const UI_COPY: Record<
     commandPlaceholder:
       'اردو یا انگریزی میں کمانڈ دیں (مثلاً: "لائیو کمنٹری بناؤ"، "CricClubs کا جائزہ لو"، "خود کو اپ گریڈ کرو")...',
     runCommand: 'عمل کریں',
-    selfUpgradeTitle: 'خودکار اپ گریڈ انجن',
+    selfUpgradeTitle: 'خودکار فل-اسٹیک اپ گریڈ انجن',
     selfUpgradeSubtitle:
-      'موجودہ صلاحیتیں دیکھیں یا ایجنٹ کو نیا کرکٹ ٹول بنانے اور خود کو اپ گریڈ کرنے کا حکم دیں۔',
+      'موجودہ صلاحیتیں دیکھیں یا ایجنٹ کو حکم دیں کہ وہ بیک اینڈ API اور فرنٹ اینڈ UI دونوں میں خودکار تبدیلیاں کر کے خود کو اپ گریڈ کرے۔',
     proposeUpgrade: 'نیا اپ گریڈ بنائیں',
     installedModules: 'فعال اپ گریڈ ماڈیولز',
     liveScorerTitle: 'لائیو میچ اسکورنگ',

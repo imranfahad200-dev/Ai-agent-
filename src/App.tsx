@@ -216,6 +216,9 @@ export default function App() {
                 instruction,
               })
             }
+            onRollbackUpgrade={(upgradeId) =>
+              postAndUpdate('/api/agent/evolve/rollback', { upgradeId })
+            }
             onScanAndFixDebug={() => postAndUpdate('/api/agent/debug/scan', {})}
             onAutoFixDebugError={(payload) =>
               postAndUpdate('/api/agent/debug/autofix', {

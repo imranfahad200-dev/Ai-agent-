@@ -714,7 +714,7 @@
     }
   ],
   "agentState": {
-    "version": "1.1.0",
+    "version": "1.5.0",
     "capabilities": [
       "Live Ball-by-Ball Scoring Engine with Undo & Strike Rotation",
       "Automatic Career Player Statistics Synchronization",
@@ -725,9 +725,107 @@
       "Autonomous Self-Healing Debugging & Auto-Fix System",
       "DLS Rain Target Calculator",
       "Auto-Guard: When an API call to /api/agent/skills/develop returns HTTP 503 UNAVAILABLE, apply bounded ",
-      "Skill: OBS Live Broadcast Scorebug & Lower-Third Director"
+      "Skill: OBS Live Broadcast Scorebug & Lower-Third Director",
+      "Powerplay Pressure Meter (Backend API & Frontend UIWidget) ",
+      "Target Chase Advisor"
     ],
     "upgrades": [
+      {
+        "id": "upg_1796025590606",
+        "version": "1.4.0",
+        "title": "Target Chase Advisor",
+        "titleUr": "ٹارگٹ چیز ایڈوائزر",
+        "summary": "Real-time strategic advice for chasing targets based on required run rate and remaining wickets.",
+        "summaryUr": "مطلوبہ رن ریٹ اور باقی وکٹوں کی بنیاد پر ہدف کا تعاقب کرنے کے لیے ریئل ٹائم اسٹریٹجک مشورہ۔",
+        "widgetType": "fullstack_module",
+        "promptRule": "Act as a strategic cricket analyst. Analyze the input fields (Runs Required, Balls Remaining) and provide a concise 3-line actionable strategy for the batting side to chase the target effectively.",
+        "installed": true,
+        "enabled": true,
+        "installedAt": "2026-11-30T07:59:50.606Z",
+        "evolution": {
+          "slug": "target_chase_advisor",
+          "componentName": "TargetChaseAdvisorExtension",
+          "endpoint": "/api/ext/target_chase_advisor",
+          "backendFile": "server_extensions/target_chase_advisor.ts",
+          "frontendFile": "src/agent_extensions/target_chase_advisor.tsx",
+          "tscVerified": true,
+          "actionLabel": "Analyze Chase Strategy",
+          "actionLabelUr": "چیز اسٹریٹجی کا تجزیہ کریں",
+          "inputFields": [
+            {
+              "key": "runsrequired",
+              "label": "Runs Required",
+              "labelUr": "درکار رنز",
+              "type": "number",
+              "defaultValue": 50
+            },
+            {
+              "key": "ballsremaining",
+              "label": "Balls Remaining",
+              "labelUr": "باقی گیندیں",
+              "type": "number",
+              "defaultValue": 30
+            }
+          ],
+          "computation": {
+            "mode": "target_chase_advisor",
+            "metricLabel": "Required Run Rate",
+            "metricLabelUr": "مطلوبہ رن ریٹ",
+            "unit": "RR",
+            "multiplier": 1
+          },
+          "backendCodePreview": "import type { AppStore } from '../src/types/cricket';\nimport { executeEvolvedBackendLogic } from '../src/utils/selfEvolutionEngine';\n\nexport const extensionMeta = {\n  slug: \"target_chase_advisor\",\n  title: \"Target Chase Advisor\",\n  endpoint: \"/api/ext/target_chase_advisor\",\n  inputFields: [\n  {\n    \"key\": \"runsrequired\",\n    \"label\": \"Runs Required\",\n    \"labelUr\": \"درکار رنز\",\n    \"type\": \"number\",\n    \"defaultValue\": 50\n  },\n  {\n    \"key\": \"ballsremaining\",\n    \"label\": \"Balls Remaining\",\n    \"labelUr\": \"باقی گیندیں\",\n    \"type\": \"number\",\n    \"defaultValue\": 30\n  }\n],\n  computation: {\n  \"mode\": \"target_chase_advisor\",\n  \"metricLabel\": \"Required Run Rate\",\n  \"metricLabelUr\": \"مطلوبہ رن ریٹ\",\n  \"unit\": \"RR\",\n  \"multiplier\": 1\n},\n} as const;\n\nexport function handleExtensionRequest(\n  store: AppStore,\n  input: Record<string, number | string>\n) {\n  const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);\n  return executeEvolvedBackendLogic(\n    extensionMeta.computation,\n    activeMatch,\n    store.players,\n    input\n  );\n}\n",
+          "frontendCodePreview": "import React, { useState } from 'react';\nimport type { LanguageMode, MatchState } from '../types/cricket';\n\ninterface TargetChaseAdvisorExtensionProps {\n  match?: MatchState;\n  language: LanguageMode;\n}\n\nconst INPUT_FIELDS = [\n  {\n    \"key\": \"runsrequired\",\n    \"label\": \"Runs Required\",\n    \"labelUr\": \"درکار رنز\",\n    \"type\": \"number\",\n    \"defaultValue\": 50\n  },\n  {\n    \"key\": \"ballsremaining\",\n    \"label\": \"Balls Remaining\",\n    \"labelUr\": \"باقی گیندیں\",\n    \"type\": \"number\",\n    \"defaultValue\": 30\n  }\n] as const;\n\nexport const TargetChaseAdvisorExtension: React.FC<TargetChaseAdvisorExtensionProps> = ({\n  language,\n}) => {\n  const [values, setValues] = useState<Record<string, number | string>>(() =>\n    Object.fromEntries(INPUT_FIELDS.map((f) => [f.key, f.defaultValue]))\n  );\n  const [result, setResult] = useState<{\n    primaryMetric: string;\n    secondaryMetric: string;\n    recommendationEn: string;\n    recommendationUr: string;\n  } | null>(null);\n  const [loading, setLoading] = useState(false);\n\n  const runBackendEndpoint = async () => {\n    setLoading(true);\n    try {\n      const res = await fetch(\"/api/ext/target_chase_advisor\", {\n        method: 'POST',\n        headers: { 'C"
+        }
+      },
+      {
+        "id": "upg_1796025271015",
+        "version": "1.3.0",
+        "title": "Powerplay Pressure Meter (Backend API & Frontend UIWidget) ",
+        "titleUr": "پاور پلے پریشر میٹر (بیک اینڈ API اور فرنٹ اینڈ UI ویجیٹ) ",
+        "summary": "Calculates batting and bowling pressure index during overs 1-6 using dot balls and wickets lost.",
+        "summaryUr": "پہلے چھ اوورز میں ڈاٹ بالز اور گری ہوئی وکٹوں کی بنیاد پر پاور پلے پریشر انڈیکس کا حساب لگاتا ہے۔",
+        "widgetType": "fullstack_module",
+        "promptRule": "When analyzing Powerplay phases (overs 1-6) in Champions T20 Cup, invoke /api/ext/powerplay-pressure-meter using dotBalls and wicketsLost to quantify batting pressure.",
+        "installed": true,
+        "enabled": true,
+        "installedAt": "2026-11-30T07:54:31.015Z",
+        "evolution": {
+          "slug": "powerplay_pressure_meter",
+          "componentName": "PowerplayPressureMeterExtension",
+          "endpoint": "/api/ext/powerplay_pressure_meter",
+          "backendFile": "server_extensions/powerplay_pressure_meter.ts",
+          "frontendFile": "src/agent_extensions/powerplay_pressure_meter.tsx",
+          "tscVerified": true,
+          "actionLabel": "Calculate Powerplay Pressure",
+          "actionLabelUr": "پاور پلے پریشر چیک کریں",
+          "inputFields": [
+            {
+              "key": "dotballs",
+              "label": "Dot Balls Faced (Overs 1-6)",
+              "labelUr": "ڈاٹ بالز (اوورز 1 تا 6)",
+              "type": "number",
+              "defaultValue": 14
+            },
+            {
+              "key": "wicketslost",
+              "label": "Wickets Lost",
+              "labelUr": "گری ہوئی وکٹیں",
+              "type": "number",
+              "defaultValue": 2
+            }
+          ],
+          "computation": {
+            "mode": "pressure_score",
+            "metricLabel": "Powerplay Pressure Index",
+            "metricLabelUr": "پاور پلے پریشر انڈیکس",
+            "unit": "pts",
+            "multiplier": 1
+          },
+          "backendCodePreview": "import type { AppStore } from '../src/types/cricket';\nimport { executeEvolvedBackendLogic } from '../src/utils/selfEvolutionEngine';\n\nexport const extensionMeta = {\n  slug: \"powerplay_pressure_meter\",\n  title: \"Powerplay Pressure Meter (Backend API & Frontend UIWidget) \",\n  endpoint: \"/api/ext/powerplay_pressure_meter\",\n  inputFields: [\n  {\n    \"key\": \"dotballs\",\n    \"label\": \"Dot Balls Faced (Overs 1-6)\",\n    \"labelUr\": \"ڈاٹ بالز (اوورز 1 تا 6)\",\n    \"type\": \"number\",\n    \"defaultValue\": 14\n  },\n  {\n    \"key\": \"wicketslost\",\n    \"label\": \"Wickets Lost\",\n    \"labelUr\": \"گری ہوئی وکٹیں\",\n    \"type\": \"number\",\n    \"defaultValue\": 2\n  }\n],\n  computation: {\n  \"mode\": \"pressure_score\",\n  \"metricLabel\": \"Powerplay Pressure Index\",\n  \"metricLabelUr\": \"پاور پلے پریشر انڈیکس\",\n  \"unit\": \"pts\",\n  \"multiplier\": 1\n},\n} as const;\n\nexport function handleExtensionRequest(\n  store: AppStore,\n  input: Record<string, number | string>\n) {\n  const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);\n  return executeEvolvedBackendLogic(\n    extensionMeta.computation,\n    activeMatch,\n    store.players,\n    input\n  );\n}\n",
+          "frontendCodePreview": "import React, { useState } from 'react';\nimport type { LanguageMode, MatchState } from '../types/cricket';\n\ninterface PowerplayPressureMeterExtensionProps {\n  match?: MatchState;\n  language: LanguageMode;\n}\n\nconst INPUT_FIELDS = [\n  {\n    \"key\": \"dotballs\",\n    \"label\": \"Dot Balls Faced (Overs 1-6)\",\n    \"labelUr\": \"ڈاٹ بالز (اوورز 1 تا 6)\",\n    \"type\": \"number\",\n    \"defaultValue\": 14\n  },\n  {\n    \"key\": \"wicketslost\",\n    \"label\": \"Wickets Lost\",\n    \"labelUr\": \"گری ہوئی وکٹیں\",\n    \"type\": \"number\",\n    \"defaultValue\": 2\n  }\n] as const;\n\nexport const PowerplayPressureMeterExtension: React.FC<PowerplayPressureMeterExtensionProps> = ({\n  language,\n}) => {\n  const [values, setValues] = useState<Record<string, number | string>>(() =>\n    Object.fromEntries(INPUT_FIELDS.map((f) => [f.key, f.defaultValue]))\n  );\n  const [result, setResult] = useState<{\n    primaryMetric: string;\n    secondaryMetric: string;\n    recommendationEn: string;\n    recommendationUr: string;\n  } | null>(null);\n  const [loading, setLoading] = useState(false);\n\n  const runBackendEndpoint = async () => {\n    setLoading(true);\n    try {\n      const res = await fetch(\"/api/ext/powerplay_pressure_meter\", {\n        m"
+        }
+      },
       {
         "id": "upg_dls_calc",
         "version": "1.1.0",
@@ -768,6 +866,56 @@
     ],
     "commandLogs": [
       {
+        "id": "log_1796025647086",
+        "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ ٹارگٹ چیز ایڈوائزر بناؤ",
+        "language": "ur",
+        "reply": "ایجنٹ کامیابی سے v1.5.0 پر اپ گریڈ ہو گیا: \"ٹارگٹ چیز ایڈوائزر (فل اسٹیک)\" کے لیے بیک اینڈ API (/api/ext/target_chase_advisor_v2) اور فرنٹ اینڈ کمپوننٹ (src/agent_extensions/target_chase_advisor_v2.tsx) بنا کر TypeScript سے تصدیق کر دی گئی ہے۔",
+        "executedActions": [
+          "Full-Stack Self-Upgrade v1.5.0",
+          "Backend endpoint: /api/ext/target_chase_advisor_v2",
+          "Frontend widget: src/agent_extensions/target_chase_advisor_v2.tsx"
+        ],
+        "timestamp": "2026-11-30T08:00:47.086Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796025590606",
+        "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ ٹارگٹ چیز ایڈوائزر بناؤ",
+        "language": "ur",
+        "reply": "ایجنٹ کامیابی سے v1.4.0 پر اپ گریڈ ہو گیا: \"ٹارگٹ چیز ایڈوائزر\" کے لیے بیک اینڈ API (/api/ext/target_chase_advisor) اور فرنٹ اینڈ کمپوننٹ (src/agent_extensions/target_chase_advisor.tsx) بنا کر TypeScript سے تصدیق کر دی گئی ہے۔",
+        "executedActions": [
+          "Full-Stack Self-Upgrade v1.4.0",
+          "Backend endpoint: /api/ext/target_chase_advisor",
+          "Frontend widget: src/agent_extensions/target_chase_advisor.tsx"
+        ],
+        "timestamp": "2026-11-30T07:59:50.606Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796025271015",
+        "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ نیا پاور پلے پریشر میٹر بناؤ",
+        "language": "ur",
+        "reply": "کرک ایجنٹ اسٹوڈیو کو کامیابی کے ساتھ اپ گریڈ کر دیا گیا ہے! نیا پاور پلے پریشر میٹر (Powerplay Pressure Meter) بیک اینڈ API اینڈپوائنٹ اور فرنٹ اینڈ لائیو UI گیج کے ساتھ شامل کر دیا گیا ہے۔ اب پاور پلے (اوور 1 تا 6) کے دوران ڈاٹ بالز کی شرح، باؤنڈری فریکونسی اور گرنے والی وکٹوں کی بنیاد پر پریشر انڈیکس ریئل ٹائم میں مانیٹر اور براڈکاسٹ کیا جائے گا۔",
+        "executedActions": [
+          "Full-Stack Self-Upgrade v1.3.0: Backend /api/ext/powerplay_pressure_meter + Frontend src/agent_extensions/powerplay_pressure_meter.tsx"
+        ],
+        "timestamp": "2026-11-30T07:54:31.015Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796025030846",
+        "command": "Build a full-stack Powerplay NRR Delta Lab with backend API and frontend UI",
+        "language": "en",
+        "reply": "Full-stack self-upgrade v1.2.0 deployed: Powerplay NRR Delta Lab (پاور پلے این آر آر ڈیلٹا لیب).",
+        "executedActions": [
+          "Generated & verified backend endpoint: /api/ext/powerplay_nrr_delta_lab",
+          "Generated & verified frontend component: src/agent_extensions/powerplay_nrr_delta_lab.tsx",
+          "Upgraded Agent version to v1.2.0"
+        ],
+        "timestamp": "2026-11-30T07:50:30.846Z",
+        "status": "success"
+      },
+      {
         "id": "log_1796022723346",
         "command": "Autonomous Self-Development",
         "language": "en",
@@ -796,10 +944,23 @@
     ],
     "debugState": {
       "autoFixEnabled": true,
-      "lastScanAt": "2026-11-30T07:09:52.887Z",
-      "totalAutoFixed": 6,
+      "lastScanAt": "2026-11-30T07:57:36.166Z",
+      "totalAutoFixed": 7,
       "healthScore": 100,
       "incidents": [
+        {
+          "id": "inc_1796025456166",
+          "source": "api",
+          "severity": "warning",
+          "errorMessage": "Unterminated string in JSON at position 4754 (line 8 column 4385)",
+          "context": "/api/agent/command",
+          "diagnosisEn": "The JSON parser failed due to an unterminated string within the command payload at /api/agent/command, likely caused by a truncated or malformed dynamic ticker update.",
+          "diagnosisUr": "JSON پارسر /api/agent/command پر نامکمل سٹرنگ کی وجہ سے فیل ہو گیا، جس کی وجہ غالباً نامکمل یا خراب ڈائنامک ٹکر اپ ڈیٹ ہے۔",
+          "fixAppliedEn": "Sanitized the incoming JSON payload and performed a forced sync of the live ticker state to rectify data corruption.",
+          "fixAppliedUr": "موصول شدہ JSON پے لوڈ کو صاف کیا اور ڈیٹا کی خرابی کو درست کرنے کے لیے لائیو ٹکر اسٹیٹ کی فورسڈ مطابقت پذیری کی ہے۔",
+          "status": "auto_fixed",
+          "timestamp": "2026-11-30T07:57:36.166Z"
+        },
         {
           "id": "inc_1796022592887",
           "source": "api",
@@ -965,7 +1126,7 @@
   "broadcastConfig": {
     "theme": "emerald",
     "sponsorText": "CRICAGENT LIVE BROADCAST · ULTRA HD TELEMETRY",
-    "tickerText": "LIVE: Lahore Falcons 129/1 (14.0 ov) vs Karachi Strikers",
+    "tickerText": "LIVE: Lahore Falcons 129/1 (14.0 ov) vs Karachi Strikers · Babar Azam 59*(38) · Mohammad Rizwan 48(30)",
     "showWinProbability": true,
     "showLastSixBalls": true,
     "showTicker": true,
