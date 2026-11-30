@@ -178,7 +178,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                 اردو
               </button>
             </div>
-            <PWAInstallButton />
+            <PWAInstallButton language={language} />
           </div>
         </div>
       </div>

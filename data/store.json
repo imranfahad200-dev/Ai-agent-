@@ -714,14 +714,18 @@
     }
   ],
   "agentState": {
-    "version": "1.0.0",
+    "version": "1.1.0",
     "capabilities": [
       "Live Ball-by-Ball Scoring Engine with Undo & Strike Rotation",
       "Automatic Career Player Statistics Synchronization",
       "TV-Grade Broadcast Lower-Third & Clean Stream Overlay",
       "Competitor Cricket App Benchmarking & Gap Analysis",
       "Bilingual (Urdu & English) Natural Language Command Execution",
-      "Self-Upgrading Module Registry & Dynamic Tool Synthesizer"
+      "Self-Upgrading Module Registry & Dynamic Tool Synthesizer",
+      "Autonomous Self-Healing Debugging & Auto-Fix System",
+      "DLS Rain Target Calculator",
+      "Auto-Guard: When an API call to /api/agent/skills/develop returns HTTP 503 UNAVAILABLE, apply bounded ",
+      "Skill: OBS Live Broadcast Scorebug & Lower-Third Director"
     ],
     "upgrades": [
       {
@@ -764,6 +768,19 @@
     ],
     "commandLogs": [
       {
+        "id": "log_1796022723346",
+        "command": "Autonomous Self-Development",
+        "language": "en",
+        "reply": "Self-developed skill v1.1.0: OBS Live Broadcast Scorebug & Lower-Third Director (او بی ایس لائیو براڈکاسٹ اسکور بگ اور لوئر تھرڈ ڈائریکٹر).",
+        "executedActions": [
+          "Developed new skill: OBS Live Broadcast Scorebug & Lower-Third Director",
+          "Activated skill rule & verified live output",
+          "Upgraded Agent version to v1.1.0"
+        ],
+        "timestamp": "2026-11-30T07:12:03.346Z",
+        "status": "success"
+      },
+      {
         "id": "log_init_1",
         "command": "Cricbuzz, ESPNcricinfo aur CricHeroes ka jaiza lo aur best features integrate karo",
         "language": "ur",
@@ -776,12 +793,179 @@
         "timestamp": "2026-11-29T04:30:00Z",
         "status": "success"
       }
+    ],
+    "debugState": {
+      "autoFixEnabled": true,
+      "lastScanAt": "2026-11-30T07:09:52.887Z",
+      "totalAutoFixed": 6,
+      "healthScore": 100,
+      "incidents": [
+        {
+          "id": "inc_1796022592887",
+          "source": "api",
+          "severity": "warning",
+          "errorMessage": "{\"error\":{\"code\":503,\"message\":\"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\"status\":\"UNAVAILABLE\"}}",
+          "context": "/api/agent/skills/develop",
+          "diagnosisEn": "The /api/agent/skills/develop endpoint failed because the upstream AI model service returned an HTTP 503 UNAVAILABLE error due to temporary high demand. Active match state for Champions T20 Cup — Match 14 (129/1) remains intact with zero integrity issues.",
+          "diagnosisUr": "اپ اسٹریم اے آئی ماڈل سروس پر عارضی زیادہ طلب کی وجہ سے /api/agent/skills/develop اینڈ پوائنٹ کو HTTP 503 UNAVAILABLE خرابی کا سامنا کرنا پڑا۔ چیمپئنز ٹی ٹوئنٹی کپ میچ 14 کا فعال ڈیٹا مکمل طور پر محفوظ ہے اور کوئی خرابی نہیں پائی گئی۔",
+          "fixAppliedEn": "Applied a preventive guard rule for transient upstream 503 UNAVAILABLE errors to retry with bounded exponential backoff and gracefully pause skill development requests without interrupting live match operations.",
+          "fixAppliedUr": "عارضی 503 UNAVAILABLE خرابیوں کے لیے ایک حفاظتی اصول شامل کیا گیا ہے تاکہ لائیو میچ کے عمل کو متاثر کیے بغیر محدود وقفے کے ساتھ دوبارہ کوشش کی جا سکے اور اسکل ڈیولپمنٹ کی درخواست کو محفوظ طریقے سے سنبھالا جا سکے۔",
+          "status": "auto_fixed",
+          "timestamp": "2026-11-30T07:09:52.887Z"
+        },
+        {
+          "id": "dbg_1796021922810_0",
+          "source": "manual",
+          "severity": "critical",
+          "errorMessage": "StateSyncError: Duplicate striker/non-striker ID & empty broadcast ticker detected in live innings",
+          "context": "STRIKER_NONSTRIKER_COLLISION",
+          "diagnosisEn": "Duplicate striker and non-striker ID: Both batting slots pointed to p_babar in \"Champions T20 Cup — Match 14\". | Broadcast overlay configuration incomplete: Broadcast theme, sponsor, or live ticker was empty or invalid.",
+          "diagnosisUr": "اسٹرائیکر اور نان اسٹرائیکر ایک ہی کھلاڑی بن گئے تھے — خودکار سسٹم نے اس خرابی کی نشاندہی کی۔ | براڈکاسٹ اوورلے کی ترتیب نامکمل تھی — خودکار سسٹم نے اس خرابی کی نشاندہی کی۔",
+          "fixAppliedEn": "Auto-repaired 2 state integrity anomaly(ies) and synced live match & broadcast ticker.",
+          "fixAppliedUr": "ایجنٹ نے خودکار طریقے سے 2 خرابیاں درست کر کے لائیو میچ اور براڈکاسٹ کو بحال کر دیا۔",
+          "status": "auto_fixed",
+          "timestamp": "2026-11-30T06:58:42.810Z"
+        },
+        {
+          "id": "dbg_1796021922810_1",
+          "source": "manual",
+          "severity": "warning",
+          "errorMessage": "Broadcast overlay configuration incomplete (BROADCAST_DESYNC)",
+          "context": "BROADCAST_DESYNC",
+          "diagnosisEn": "Broadcast overlay configuration incomplete: Broadcast theme, sponsor, or live ticker was empty or invalid.",
+          "diagnosisUr": "براڈکاسٹ اوورلے کی ترتیب نامکمل تھی — خودکار سسٹم نے اس خرابی کی نشاندہی کی۔",
+          "fixAppliedEn": "Automatically repaired broadcast desync and verified invariants.",
+          "fixAppliedUr": "ایجنٹ نے خودکار طریقے سے خرابی (براڈکاسٹ اوورلے کی ترتیب نامکمل تھی) کو درست کر کے ڈیٹا ہم آہنگ کر دیا۔",
+          "status": "auto_fixed",
+          "timestamp": "2026-11-30T06:58:42.810Z"
+        }
+      ]
+    },
+    "skills": [
+      {
+        "id": "skill_1796022723346",
+        "slug": "obs-live-broadcast-scorebug-lower-third-director",
+        "name": "OBS Live Broadcast Scorebug & Lower-Third Director",
+        "nameUr": "او بی ایس لائیو براڈکاسٹ اسکور بگ اور لوئر تھرڈ ڈائریکٹر",
+        "category": "broadcast",
+        "version": "1.1.0",
+        "description": "Generates real-time customizable TV-grade OBS scorebugs, player lower-thirds, and milestone ticker graphics for live streams and Champions T20 broadcasts.",
+        "descriptionUr": "لائیو اسٹریمز اور چیمپئنز ٹی ٹوئنٹی نشریات کے لیے فوری طور پر ٹی وی معیار کے او بی ایس اسکور بگ، پلیئر لوئر تھرڈز اور مائل اسٹون گرافکس تیار کرتا ہے۔",
+        "systemPromptRule": "When triggered, format live match state into compact OBS-ready broadcast JSON payloads containing primary scorebug ticker (team codes, score/wickets, overs, CRR/RRR, target equation), active batter/bowler lower-third cards with strike rates and economy, and event-triggered stinger banners (4, 6, Wicket, 50/100, Powerplay) with bilingual EN/UR labels.",
+        "triggerKeywords": [
+          "obs",
+          "scorebug",
+          "overlay",
+          "lower third",
+          "broadcast",
+          "stream",
+          "ticker"
+        ],
+        "formulaType": "custom_calculator",
+        "enabled": true,
+        "autoDeveloped": true,
+        "usageCount": 1,
+        "createdAt": "2026-11-30T07:12:03.346Z",
+        "lastRunOutputEn": "OBS Live Broadcast Scorebug & Lower-Third Director: Live Tactical Index 79/100 · Projected Total 184 (129/1 in 14.0 ov).",
+        "lastRunOutputUr": "او بی ایس لائیو براڈکاسٹ اسکور بگ اور لوئر تھرڈ ڈائریکٹر: لائیو ٹیکٹیکل انڈیکس 79/100 · متوقع ٹوٹل 184 (129/1، 14.0 اوورز)۔"
+      },
+      {
+        "id": "skill_win_prob",
+        "slug": "win-probability-pro",
+        "name": "Live Win Probability & Momentum",
+        "nameUr": "لائیو جیت کا امکان اور مومینٹم",
+        "category": "analytics",
+        "version": "1.0.0",
+        "description": "Computes real-time win probability using current run rate, wickets in hand, and remaining overs.",
+        "descriptionUr": "موجودہ رن ریٹ، باقی وکٹوں اور اوورز کی بنیاد پر میچ جیتنے کا حقیقی وقت میں فیصد حساب لگاتا ہے۔",
+        "systemPromptRule": "Include live win probability percentage and momentum swing commentary when analyzing match status.",
+        "triggerKeywords": [
+          "win probability",
+          "momentum",
+          "chances",
+          "جیت"
+        ],
+        "formulaType": "win_probability_pro",
+        "enabled": true,
+        "autoDeveloped": false,
+        "usageCount": 4,
+        "createdAt": "2026-11-29T04:10:00Z",
+        "lastRunOutputEn": "Lahore Falcons 80% vs Karachi Strikers 20% · Current RR 9.21 (14.0/20 ov, 9 wkts in hand).",
+        "lastRunOutputUr": "Lahore Falcons کے جیتنے کا امکان 80% اور Karachi Strikers کا 20% ہے · موجودہ رن ریٹ 9.21 (9 وکٹیں باقی)۔"
+      },
+      {
+        "id": "skill_partnership",
+        "slug": "partnership-pressure-index",
+        "name": "Partnership & Pressure Index",
+        "nameUr": "پارٹنرشپ اور پریشر انڈیکس",
+        "category": "coaching",
+        "version": "1.0.0",
+        "description": "Measures dot-ball pressure, boundary frequency, and current batting pair stability.",
+        "descriptionUr": "ڈاٹ بالز کے دباؤ، باؤنڈری کی رفتار اور موجودہ بلے باز جوڑی کی مضبوطی کا تجزیہ کرتا ہے۔",
+        "systemPromptRule": "Evaluate dot-ball ratio and boundary interval for the active batting partnership.",
+        "triggerKeywords": [
+          "partnership",
+          "pressure",
+          "dot ball",
+          "پارٹنرشپ"
+        ],
+        "formulaType": "partnership_pressure_index",
+        "enabled": true,
+        "autoDeveloped": false,
+        "usageCount": 2,
+        "createdAt": "2026-11-29T04:12:00Z"
+      },
+      {
+        "id": "skill_death_overs",
+        "slug": "death-over-strike-lab",
+        "name": "Death-Over Surge & Economy Lab",
+        "nameUr": "ڈیتھ اوورز اسٹرائیک و اکانومی لیب",
+        "category": "broadcast",
+        "version": "1.0.0",
+        "description": "Projects final-over acceleration capacity and highlights death-bowling economy targets.",
+        "descriptionUr": "آخری اوورز میں تیز اسکورنگ کی صلاحیت اور باؤلنگ اکانومی کے اہداف تیار کرتا ہے۔",
+        "systemPromptRule": "Highlight death-over boundary potential and bowling matchup economy rates for broadcast graphics.",
+        "triggerKeywords": [
+          "death overs",
+          "surge",
+          "economy",
+          "ڈیتھ اوورز"
+        ],
+        "formulaType": "death_over_strike_lab",
+        "enabled": true,
+        "autoDeveloped": false,
+        "usageCount": 1,
+        "createdAt": "2026-11-29T04:15:00Z"
+      },
+      {
+        "id": "skill_scout",
+        "slug": "talent-scout-matcher",
+        "name": "Auto Career Form & Scout Ranker",
+        "nameUr": "کھلاڑیوں کی فارم اور اسکاؤٹ رینکر",
+        "category": "scoring",
+        "version": "1.0.0",
+        "description": "Ranks squad batters and bowlers by career strike rate, average, and wicket impact automatically.",
+        "descriptionUr": "کھلاڑیوں کے کیریئر اسٹرائیک ریٹ، اوسط اور وکٹوں کی بنیاد پر ٹاپ پرفارمرز کی درجہ بندی کرتا ہے۔",
+        "systemPromptRule": "Cite top in-form batter and strike bowler from live career stats when recommending squad moves.",
+        "triggerKeywords": [
+          "scout",
+          "top player",
+          "form",
+          "کھلاڑی",
+          "فارم"
+        ],
+        "formulaType": "talent_scout_matcher",
+        "enabled": true,
+        "autoDeveloped": false,
+        "usageCount": 1,
+        "createdAt": "2026-11-29T04:18:00Z"
+      }
     ]
   },
   "broadcastConfig": {
     "theme": "emerald",
     "sponsorText": "CRICAGENT LIVE BROADCAST · ULTRA HD TELEMETRY",
-    "tickerText": "LIVE: Lahore Falcons 129/1 (14.0 ov) vs Karachi Strikers · Babar Azam 59* (38) · Mohammad Rizwan 48* (30) · Partnership: 101 runs in 62 balls",
+    "tickerText": "LIVE: Lahore Falcons 129/1 (14.0 ov) vs Karachi Strikers",
     "showWinProbability": true,
     "showLastSixBalls": true,
     "showTicker": true,

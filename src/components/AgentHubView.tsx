@@ -14,6 +14,8 @@ import type {
 } from '../types/cricket';
 import { calcCurrentRunRate, formatOvers } from '../utils/cricketEngine';
 import { UI_COPY } from '../utils/i18n';
+import { SelfHealingDebugPanel } from './SelfHealingDebugPanel';
+import { SkillsStudioPanel } from './SkillsStudioPanel';
 import { UpgradeWidgets } from './UpgradeWidgets';
 
 interface AgentHubViewProps {
@@ -26,6 +28,16 @@ interface AgentHubViewProps {
     upgradeId: string
   ) => Promise<void>;
   onSynthesizeUpgrade: (instruction: string) => Promise<void>;
+  onScanAndFixDebug: () => Promise<void>;
+  onAutoFixDebugError: (payload: {
+    errorMessage?: string;
+    simulate?: boolean;
+  }) => Promise<void>;
+  onToggleAutoFixDebug: (enabled: boolean) => Promise<void>;
+  onClearDebugIncidents: () => Promise<void>;
+  onDevelopSkill: (goal?: string) => Promise<void>;
+  onToggleSkill: (skillId: string) => Promise<void>;
+  onRunSkill: (skillId: string) => Promise<void>;
   onNavigateTab: (tab: 'scorer' | 'broadcast' | 'players' | 'benchmarks') => void;
 }
 
@@ -36,6 +48,13 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
   onExecuteCommand,
   onInstallOrToggleUpgrade,
   onSynthesizeUpgrade,
+  onScanAndFixDebug,
+  onAutoFixDebugError,
+  onToggleAutoFixDebug,
+  onClearDebugIncidents,
+  onDevelopSkill,
+  onToggleSkill,
+  onRunSkill,
   onNavigateTab,
 }) => {
   const copy = UI_COPY[language];
@@ -338,6 +357,26 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
           </div>
         </aside>
       </div>
+
+      {/* Autonomous Self-Healing Debugging & Auto-Fix System */}
+      <SelfHealingDebugPanel
+        debugState={agentState.debugState}
+        language={language}
+        onScanAndFix={onScanAndFixDebug}
+        onAutoFixError={onAutoFixDebugError}
+        onToggleAutoFix={onToggleAutoFixDebug}
+        onClearIncidents={onClearDebugIncidents}
+      />
+
+      {/* Agent Skills & Autonomous Self-Development System */}
+      <SkillsStudioPanel
+        skills={agentState.skills ?? []}
+        agentVersion={agentState.version}
+        language={language}
+        onDevelopSkill={onDevelopSkill}
+        onToggleSkill={onToggleSkill}
+        onRunSkill={onRunSkill}
+      />
 
       {/* Self-Upgrade Engine */}
       <section

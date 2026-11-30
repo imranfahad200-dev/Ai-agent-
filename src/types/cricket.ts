@@ -217,11 +217,69 @@ export interface TournamentStanding {
   points: number;
 }
 
+export interface DebugIncident {
+  id: string;
+  source: 'runtime' | 'api' | 'state_integrity' | 'render' | 'manual';
+  severity: 'critical' | 'warning' | 'info';
+  errorMessage: string;
+  context?: string;
+  diagnosisEn: string;
+  diagnosisUr: string;
+  fixAppliedEn: string;
+  fixAppliedUr: string;
+  status: 'auto_fixed' | 'resolved' | 'detected';
+  timestamp: string;
+}
+
+export interface DebugSystemState {
+  autoFixEnabled: boolean;
+  lastScanAt: string | null;
+  totalAutoFixed: number;
+  healthScore: number;
+  incidents: DebugIncident[];
+}
+
+export type SkillCategory =
+  | 'scoring'
+  | 'broadcast'
+  | 'analytics'
+  | 'coaching'
+  | 'automation';
+
+export type SkillFormulaType =
+  | 'win_probability_pro'
+  | 'partnership_pressure_index'
+  | 'death_over_strike_lab'
+  | 'talent_scout_matcher'
+  | 'custom_calculator';
+
+export interface AgentSkill {
+  id: string;
+  slug: string;
+  name: string;
+  nameUr: string;
+  category: SkillCategory;
+  version: string;
+  description: string;
+  descriptionUr: string;
+  systemPromptRule: string;
+  triggerKeywords: string[];
+  formulaType: SkillFormulaType;
+  enabled: boolean;
+  autoDeveloped: boolean;
+  usageCount: number;
+  lastRunOutputEn?: string;
+  lastRunOutputUr?: string;
+  createdAt: string;
+}
+
 export interface AgentState {
   version: string;
   capabilities: string[];
   upgrades: AgentUpgrade[];
   commandLogs: AgentCommandLog[];
+  debugState?: DebugSystemState;
+  skills?: AgentSkill[];
 }
 
 export interface AppStore {

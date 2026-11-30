@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentHubView } from './components/AgentHubView';
 import { BenchmarksView } from './components/BenchmarksView';
 import { BroadcastStudioView } from './components/BroadcastStudioView';
@@ -23,6 +23,11 @@ export default function App() {
   const [language, setLanguage] = useState<LanguageMode>('en');
   const [showNewMatch, setShowNewMatch] = useState(false);
 
+  const isAutoFixingRef = useRef(false);
+  const lastHandledErrorRef = useRef<{ msg: string; time: number } | null>(
+    null
+  );
+
   const fetchStore = async () => {
     try {
       const res = await fetch('/api/state');
@@ -43,6 +48,91 @@ export default function App() {
     fetchStore();
   }, []);
 
+  const triggerRuntimeAutoFix = useCallback(
+    async (
+      errorMessage: string,
+      source: 'runtime' | 'api',
+      context?: string,
+      stack?: string
+    ) => {
+      if (isAutoFixingRef.current) return;
+      const now = Date.now();
+      if (
+        lastHandledErrorRef.current &&
+        lastHandledErrorRef.current.msg === errorMessage &&
+        now - lastHandledErrorRef.current.time < 5000
+      ) {
+        return;
+      }
+      isAutoFixingRef.current = true;
+      lastHandledErrorRef.current = { msg: errorMessage, time: now };
+      try {
+        const res = await fetch('/api/agent/debug/autofix', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            errorMessage,
+            source,
+            context,
+            stack,
+          }),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { store?: AppStore };
+          if (data.store) {
+            setStore(data.store);
+          }
+        }
+      } catch {
+        // Ignore secondary network failure during background auto-fix
+      } finally {
+        isAutoFixingRef.current = false;
+      }
+    },
+    []
+  );
+
+  const autoFixEnabled =
+    store?.agentState.debugState?.autoFixEnabled ?? true;
+
+  useEffect(() => {
+    if (!autoFixEnabled) return;
+
+    const handleWindowError = (event: ErrorEvent) => {
+      if (!event.message) return;
+      void triggerRuntimeAutoFix(
+        event.message,
+        'runtime',
+        `${event.filename || 'client'}:${event.lineno || 0}`,
+        event.error instanceof Error ? event.error.stack : undefined
+      );
+    };
+
+    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      const msg =
+        reason instanceof Error
+          ? reason.message
+          : typeof reason === 'string'
+            ? reason
+            : 'Unhandled promise rejection';
+      if (!msg) return;
+      void triggerRuntimeAutoFix(
+        msg,
+        'runtime',
+        'unhandledrejection',
+        reason instanceof Error ? reason.stack : undefined
+      );
+    };
+
+    window.addEventListener('error', handleWindowError);
+    window.addEventListener('unhandledrejection', handleUnhandledRejection);
+    return () => {
+      window.removeEventListener('error', handleWindowError);
+      window.removeEventListener('unhandledrejection', handleUnhandledRejection);
+    };
+  }, [autoFixEnabled, triggerRuntimeAutoFix]);
+
   const postAndUpdate = async (
     url: string,
     body: Record<string, unknown>
@@ -57,7 +147,11 @@ export default function App() {
       setStore(data.store as AppStore);
     }
     if (!res.ok) {
-      throw new Error(data.error || 'Request failed');
+      const errMsg = data.error || 'Request failed';
+      if (autoFixEnabled && !url.startsWith('/api/agent/debug')) {
+        void triggerRuntimeAutoFix(errMsg, 'api', url);
+      }
+      throw new Error(errMsg);
     }
   };
 
@@ -121,6 +215,28 @@ export default function App() {
                 action: 'synthesize',
                 instruction,
               })
+            }
+            onScanAndFixDebug={() => postAndUpdate('/api/agent/debug/scan', {})}
+            onAutoFixDebugError={(payload) =>
+              postAndUpdate('/api/agent/debug/autofix', {
+                ...payload,
+                source: 'manual',
+              })
+            }
+            onToggleAutoFixDebug={(enabled) =>
+              postAndUpdate('/api/agent/debug/toggle', { enabled })
+            }
+            onClearDebugIncidents={() =>
+              postAndUpdate('/api/agent/debug/clear', {})
+            }
+            onDevelopSkill={(goal) =>
+              postAndUpdate('/api/agent/skills/develop', { goal })
+            }
+            onToggleSkill={(skillId) =>
+              postAndUpdate('/api/agent/skills/toggle', { skillId })
+            }
+            onRunSkill={(skillId) =>
+              postAndUpdate('/api/agent/skills/run', { skillId })
             }
             onNavigateTab={(tab) => setActiveTab(tab)}
           />

@@ -1,4 +1,5 @@
 import type { AppStore, BallEvent, PlayerProfile } from '../types/cricket';
+import { createDefaultSkills } from '../utils/skillsEngine';
 
 const seedPlayers: PlayerProfile[] = [
   {
@@ -720,6 +721,7 @@ export function createSeedStore(): AppStore {
         'Competitor Cricket App Benchmarking & Gap Analysis',
         'Bilingual (Urdu & English) Natural Language Command Execution',
         'Self-Upgrading Module Registry & Dynamic Tool Synthesizer',
+        'Autonomous Self-Healing Debugging & Auto-Fix System',
       ],
       upgrades: [
         {
@@ -785,6 +787,14 @@ export function createSeedStore(): AppStore {
           status: 'success',
         },
       ],
+      debugState: {
+        autoFixEnabled: true,
+        lastScanAt: '2026-11-29T04:30:00Z',
+        totalAutoFixed: 0,
+        healthScore: 100,
+        incidents: [],
+      },
+      skills: createDefaultSkills(),
     },
     broadcastConfig: {
       theme: 'emerald',
