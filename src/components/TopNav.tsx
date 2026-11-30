@@ -136,7 +136,7 @@ export const TopNav: React.FC<TopNavProps> = ({
               id="active-match-select"
               value={activeMatchId}
               onChange={(e) => onSelectMatch(e.target.value)}
-              className="max-w-[260px] sm:max-w-xs truncate rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-emerald-700 focus:outline-none"
+              className="min-w-0 max-w-full sm:max-w-xs truncate rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-emerald-700 focus:outline-none"
             >
               {matches.map((m) => (
                 <option key={m.id} value={m.id}>

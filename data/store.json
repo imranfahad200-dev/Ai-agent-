@@ -627,24 +627,24 @@
     {
       "id": "bench_cricbuzz",
       "appName": "Cricbuzz",
-      "category": "Global Live Scores & Editorial",
-      "liveScoringScore": 86,
-      "broadcastScore": 68,
-      "analyticsScore": 82,
-      "statsAutomationScore": 88,
+      "category": "Live Cricket Scorer · Linked (url)",
+      "liveScoringScore": 98,
+      "broadcastScore": 92,
+      "analyticsScore": 85,
+      "statsAutomationScore": 90,
       "strengths": [
-        "Ultra-fast ball-by-ball text commentary updates",
-        "Clean mobile-first scorecard and match schedule tabs",
-        "Rich historical player career pages and rankings"
+        "Live ball-by-ball commentary",
+        "Real-time match scorecards",
+        "Player profiles and rankings"
       ],
       "gaps": [
-        "No built-in grassroots/local match scoring keypad",
-        "No customizable OBS/TV broadcast lower-third overlay studio",
-        "No natural-language AI command console or self-upgrading plugins"
+        "Lacks personalized AI-driven tactical insights",
+        "Minimal deep predictive match analytics",
+        "Limited automated social media content generation"
       ],
-      "verdictEn": "Benchmark leader for fast score consumption, but purely read-only with no creator broadcasting or local scorer workflow.",
-      "verdictUr": "تیز رفتار لائیو اسکور کے لیے بہترین، لیکن مقامی اسکورنگ اور براڈکاسٹنگ اوورلے کی سہولت موجود نہیں۔",
-      "analyzedAt": "2026-11-29T04:00:00Z"
+      "verdictEn": "Cricbuzz is a premier global cricket platform providing real-time match updates, live ball-by-ball commentary, and comprehensive player statistics. We analyzed their live scorecard architecture and data delivery patterns to understand their core engagement model.",
+      "verdictUr": "کرک بز کرکٹ کی ایک اہم ویب سائٹ ہے جو لائیو اسکورز، کمنٹری اور کھلاڑیوں کے اعدادوشمار فراہم کرتی ہے۔ ہم نے ان کے لائیو اسکور کارڈ کے ڈیٹا فراہم کرنے کے طریقہ کار کا جائزہ لیا ہے۔",
+      "analyzedAt": "2026-11-30T09:27:47.217Z"
     },
     {
       "id": "bench_espncricinfo",
@@ -714,7 +714,7 @@
     }
   ],
   "agentState": {
-    "version": "1.5.0",
+    "version": "1.7.0",
     "capabilities": [
       "Live Ball-by-Ball Scoring Engine with Undo & Strike Rotation",
       "Automatic Career Player Statistics Synchronization",
@@ -727,7 +727,12 @@
       "Auto-Guard: When an API call to /api/agent/skills/develop returns HTTP 503 UNAVAILABLE, apply bounded ",
       "Skill: OBS Live Broadcast Scorebug & Lower-Third Director",
       "Powerplay Pressure Meter (Backend API & Frontend UIWidget) ",
-      "Target Chase Advisor"
+      "Target Chase Advisor",
+      "Evolved UI: modern_glass (easy_guided)",
+      "Bilingual Voice Command Input & Spoken AI Replies",
+      "External App Connector (URL, Screenshot & API Feed)",
+      "Multi-Tier Context Memory & Strict Goal Focus Lock",
+      "App Repository Connector (Direct Function Reader, Goal Updates & Comparison)"
     ],
     "upgrades": [
       {
@@ -865,6 +870,127 @@
       }
     ],
     "commandLogs": [
+      {
+        "id": "log_1796037329591",
+        "command": "[Repo: ExternalScorer] Compare strike rate & analytics functions with CricAgent Studio",
+        "language": "en",
+        "reply": "The ExternalScorer repository provides a modular, lightweight set of utility functions for basic cricket statistics calculation. While functional, it lacks the advanced, context-aware analytical depth and error-handling robustness of CricAgent Studio's enterprise scoring engine.",
+        "executedActions": [
+          "Completed comparative review of ExternalScorer",
+          "Goal: Compare strike rate & analytics functions with CricAgent Studio"
+        ],
+        "timestamp": "2026-11-30T11:15:29.591Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796037324020",
+        "command": "[Repo: ExternalScorer] Add calculateBoundaryPercentage function to src/scorer.ts",
+        "language": "en",
+        "reply": "Added the calculateBoundaryPercentage function to compute the percentage of deliveries that resulted in boundaries.",
+        "executedActions": [
+          "Updated repo file: src/scorer.ts",
+          "Goal: Add calculateBoundaryPercentage function to src/scorer.ts"
+        ],
+        "timestamp": "2026-11-30T11:15:24.020Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796037315952",
+        "command": "Connect repository: ExternalScorer",
+        "language": "en",
+        "reply": "Connected \"ExternalScorer\" (1 files) and parsed 2 functions directly.",
+        "executedActions": [
+          "Connected repository: ExternalScorer",
+          "Parsed 2 functions across 1 files"
+        ],
+        "timestamp": "2026-11-30T11:15:15.952Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796037233137",
+        "command": "[Repo: ExternalScorer] Compare strike rate & analytics functions with CricAgent Studio",
+        "language": "en",
+        "reply": "The ExternalScorer repository provides basic utility functions for strike rate and dot ball percentage. While functional, it lacks the advanced context-aware analytics integrated into CricAgent Studio, such as DLS-adjusted rates or powerplay-weighted performance metrics.",
+        "executedActions": [
+          "Completed comparative review of ExternalScorer",
+          "Goal: Compare strike rate & analytics functions with CricAgent Studio"
+        ],
+        "timestamp": "2026-11-30T11:13:53.137Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796037221114",
+        "command": "Connect repository: ExternalScorer",
+        "language": "en",
+        "reply": "Connected \"ExternalScorer\" (1 files) and parsed 2 functions directly.",
+        "executedActions": [
+          "Connected repository: ExternalScorer",
+          "Parsed 2 functions across 1 files"
+        ],
+        "timestamp": "2026-11-30T11:13:41.114Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796032378095",
+        "command": "تمہیں کیا یاد ہے اور موجودہ فوکس کیا ہے؟",
+        "language": "ur",
+        "reply": "موجودہ لاک شدہ مقصد: \"Broadcast Lower-Third Polish\"۔ میموری ونڈو میں 10/16 حالیہ گفتگو اور 2 مستقل نکات محفوظ ہیں (1 علیحدہ محفوظ مقاصد)۔ اہم نکات: Always include concise Urdu tips؛ Stay strictly focused on the active user goal without mixing unrelated objectives.۔",
+        "executedActions": [
+          "Checked Agent Memory (10 turns, 2 facts)"
+        ],
+        "timestamp": "2026-11-30T09:52:58.095Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796030870551",
+        "command": "کون کون سی ایپس لنکڈ ہیں؟",
+        "language": "ur",
+        "reply": "اس وقت کل 1 ایپس لنکڈ ہیں: Cricbuzz (URL)۔",
+        "executedActions": [
+          "Checked Linked Apps registry (1 linked)"
+        ],
+        "timestamp": "2026-11-30T09:27:50.551Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796030867218",
+        "command": "Link app: Cricbuzz (url)",
+        "language": "en",
+        "reply": "Cricbuzz linked and understood (5 features detected).",
+        "executedActions": [
+          "Linked app: Cricbuzz",
+          "Connection mode: url",
+          "Updated Linked Apps registry & Benchmark matrix"
+        ],
+        "timestamp": "2026-11-30T09:27:47.218Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796027311739",
+        "command": "اپنے سسٹم میں کمانڈ کنسول کو جدید مگر یوزر کے لیے آسان ڈیزائن کرو",
+        "language": "ur",
+        "reply": "ایک جدید گلاس جمالیات کی طرف منتقلی کی گئی ہے جس میں پیچیدہ ٹولز کو چھپا کر اور سادہ، کمپیکٹ نیویگیشن شامل کی گئی ہے تاکہ استعمال میں آسانی اور وضاحت کو ترجیح دی جا سکے۔ فرنٹ اینڈ اور بیک اینڈ دونوں پر نئی تبدیلی لائیو لاگو کر دی گئی ہے۔",
+        "executedActions": [
+          "UI Evolution applied: modern_glass · easy_guided",
+          "Updated backend policy: server_extensions/ui_evolution_policy.ts",
+          "Updated frontend layout config: src/agent_extensions/ui_evolution_config.ts"
+        ],
+        "timestamp": "2026-11-30T08:28:31.739Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796027248068",
+        "command": "اپنے سسٹم میں کمانڈ کنسول کو جدید مگر یوزر کے لیے آسان ڈیزائن کرو",
+        "language": "ur",
+        "reply": "ایک جدید گلاس-مورفزم ڈیزائن اور آسان گائیڈڈ ایکشنز کے ساتھ انٹرفیس کو زیادہ سادہ اور جدید بنایا گیا ہے۔ (بیک اینڈ: server_extensions/ui_evolution_policy.ts اور فرنٹ اینڈ: src/agent_extensions/ui_evolution_config.ts اپ ڈیٹ ہو کر لائیو لاگو کر دیے گئے)",
+        "executedActions": [
+          "UI Evolution applied: modern_glass · easy_guided",
+          "Updated backend policy: server_extensions/ui_evolution_policy.ts",
+          "Updated frontend layout config: src/agent_extensions/ui_evolution_config.ts"
+        ],
+        "timestamp": "2026-11-30T08:27:28.068Z",
+        "status": "success"
+      },
       {
         "id": "log_1796025647086",
         "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ ٹارگٹ چیز ایڈوائزر بناؤ",
@@ -1121,7 +1247,189 @@
         "usageCount": 1,
         "createdAt": "2026-11-29T04:18:00Z"
       }
-    ]
+    ],
+    "uiConfig": {
+      "isCustomized": true,
+      "consoleStyle": "modern_glass",
+      "consoleEaseMode": "easy_guided",
+      "accentColor": "indigo",
+      "showAdvancedPanelsByDefault": false,
+      "compactHistory": true,
+      "customTitleEn": "CricAgent Hub",
+      "customTitleUr": "کرک ایجنٹ ہب",
+      "customSubtitleEn": "Your smart cricket command center",
+      "customSubtitleUr": "آپ کا سمارٹ کرکٹ کمانڈ سینٹر",
+      "customQuickCommandsEn": [
+        "Analyze match",
+        "Generate strategy",
+        "Get stats"
+      ],
+      "customQuickCommandsUr": [
+        "میچ کا تجزیہ",
+        "حکمت عملی بنائیں",
+        "شماریات دکھائیں"
+      ],
+      "rationaleEn": "Transitioned to a modern glass aesthetic with hidden advanced tools and guided, compact navigation to prioritize clarity and ease of use.",
+      "rationaleUr": "ایک جدید گلاس جمالیات کی طرف منتقلی کی گئی ہے جس میں پیچیدہ ٹولز کو چھپا کر اور سادہ، کمپیکٹ نیویگیشن شامل کی گئی ہے تاکہ استعمال میں آسانی اور وضاحت کو ترجیح دی جا سکے۔",
+      "modifiedFiles": [
+        "server_extensions/ui_evolution_policy.ts",
+        "src/agent_extensions/ui_evolution_config.ts"
+      ],
+      "updatedAt": "2026-11-30T08:28:30.925Z"
+    },
+    "memory": {
+      "focusStrictness": "strict",
+      "contextWindowLimit": 16,
+      "goals": [
+        {
+          "id": "goal_1796032371027_k2e6",
+          "title": "Broadcast Lower-Third Polish",
+          "scopeNotes": "Only emerald TV ticker",
+          "status": "completed",
+          "createdAt": "2026-11-30T09:52:51.027Z",
+          "updatedAt": "2026-11-30T09:53:00.024Z"
+        }
+      ],
+      "pinnedFacts": [
+        {
+          "id": "fact_default_1",
+          "content": "Stay strictly focused on the active user goal without mixing unrelated objectives.",
+          "category": "rule",
+          "createdAt": "2026-11-30T09:52:48.206Z"
+        }
+      ],
+      "episodicTurns": [
+        {
+          "id": "log_init_1",
+          "command": "Cricbuzz, ESPNcricinfo aur CricHeroes ka jaiza lo aur best features integrate karo",
+          "reply": "تیار ہوں! میں نے Cricbuzz، ESPNcricinfo، CricHeroes اور CREX کا جائزہ مکمل کر لیا ہے۔ لائیو بال بائی بال اسکورنگ، براڈکاسٹ اوورلے، آٹو اسٹیٹس اپ ڈیٹ اور DLS کیلکولیٹر فعال کر دیے گئے ہیں۔",
+          "language": "ur",
+          "actions": [
+            "Benchmarked 4 top cricket platforms",
+            "Enabled auto career stats sync on ball events",
+            "Activated Broadcast Lower-Third Studio & DLS v1.1.0"
+          ],
+          "timestamp": "2026-11-29T04:30:00Z"
+        },
+        {
+          "id": "log_1796022723346",
+          "command": "Autonomous Self-Development",
+          "reply": "Self-developed skill v1.1.0: OBS Live Broadcast Scorebug & Lower-Third Director (او بی ایس لائیو براڈکاسٹ اسکور بگ اور لوئر تھرڈ ڈائریکٹر).",
+          "language": "en",
+          "actions": [
+            "Developed new skill: OBS Live Broadcast Scorebug & Lower-Third Director",
+            "Activated skill rule & verified live output",
+            "Upgraded Agent version to v1.1.0"
+          ],
+          "timestamp": "2026-11-30T07:12:03.346Z"
+        },
+        {
+          "id": "log_1796025030846",
+          "command": "Build a full-stack Powerplay NRR Delta Lab with backend API and frontend UI",
+          "reply": "Full-stack self-upgrade v1.2.0 deployed: Powerplay NRR Delta Lab (پاور پلے این آر آر ڈیلٹا لیب).",
+          "language": "en",
+          "actions": [
+            "Generated & verified backend endpoint: /api/ext/powerplay_nrr_delta_lab",
+            "Generated & verified frontend component: src/agent_extensions/powerplay_nrr_delta_lab.tsx",
+            "Upgraded Agent version to v1.2.0"
+          ],
+          "timestamp": "2026-11-30T07:50:30.846Z"
+        },
+        {
+          "id": "log_1796025271015",
+          "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ نیا پاور پلے پریشر میٹر بناؤ",
+          "reply": "کرک ایجنٹ اسٹوڈیو کو کامیابی کے ساتھ اپ گریڈ کر دیا گیا ہے! نیا پاور پلے پریشر میٹر (Powerplay Pressure Meter) بیک اینڈ API اینڈپوائنٹ اور فرنٹ اینڈ لائیو UI گیج کے ساتھ شامل کر دیا گیا ہے۔ اب پاور پلے (اوور 1 تا 6) کے دوران ڈاٹ بالز کی شرح، باؤنڈری فریکونسی اور گرنے والی وکٹوں کی بنیاد پر پریشر انڈیکس ریئل ٹائم میں مانیٹر اور براڈکاسٹ کیا جائے گا۔",
+          "language": "ur",
+          "actions": [
+            "Full-Stack Self-Upgrade v1.3.0: Backend /api/ext/powerplay_pressure_meter + Frontend src/agent_extensions/powerplay_pressure_meter.tsx"
+          ],
+          "timestamp": "2026-11-30T07:54:31.015Z"
+        },
+        {
+          "id": "log_1796025590606",
+          "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ ٹارگٹ چیز ایڈوائزر بناؤ",
+          "reply": "ایجنٹ کامیابی سے v1.4.0 پر اپ گریڈ ہو گیا: \"ٹارگٹ چیز ایڈوائزر\" کے لیے بیک اینڈ API (/api/ext/target_chase_advisor) اور فرنٹ اینڈ کمپوننٹ (src/agent_extensions/target_chase_advisor.tsx) بنا کر TypeScript سے تصدیق کر دی گئی ہے۔",
+          "language": "ur",
+          "actions": [
+            "Full-Stack Self-Upgrade v1.4.0",
+            "Backend endpoint: /api/ext/target_chase_advisor",
+            "Frontend widget: src/agent_extensions/target_chase_advisor.tsx"
+          ],
+          "timestamp": "2026-11-30T07:59:50.606Z"
+        },
+        {
+          "id": "log_1796025647086",
+          "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ ٹارگٹ چیز ایڈوائزر بناؤ",
+          "reply": "ایجنٹ کامیابی سے v1.5.0 پر اپ گریڈ ہو گیا: \"ٹارگٹ چیز ایڈوائزر (فل اسٹیک)\" کے لیے بیک اینڈ API (/api/ext/target_chase_advisor_v2) اور فرنٹ اینڈ کمپوننٹ (src/agent_extensions/target_chase_advisor_v2.tsx) بنا کر TypeScript سے تصدیق کر دی گئی ہے۔",
+          "language": "ur",
+          "actions": [
+            "Full-Stack Self-Upgrade v1.5.0",
+            "Backend endpoint: /api/ext/target_chase_advisor_v2",
+            "Frontend widget: src/agent_extensions/target_chase_advisor_v2.tsx"
+          ],
+          "timestamp": "2026-11-30T08:00:47.086Z"
+        },
+        {
+          "id": "log_1796027248068",
+          "command": "اپنے سسٹم میں کمانڈ کنسول کو جدید مگر یوزر کے لیے آسان ڈیزائن کرو",
+          "reply": "ایک جدید گلاس-مورفزم ڈیزائن اور آسان گائیڈڈ ایکشنز کے ساتھ انٹرفیس کو زیادہ سادہ اور جدید بنایا گیا ہے۔ (بیک اینڈ: server_extensions/ui_evolution_policy.ts اور فرنٹ اینڈ: src/agent_extensions/ui_evolution_config.ts اپ ڈیٹ ہو کر لائیو لاگو کر دیے گئے)",
+          "language": "ur",
+          "actions": [
+            "UI Evolution applied: modern_glass · easy_guided",
+            "Updated backend policy: server_extensions/ui_evolution_policy.ts",
+            "Updated frontend layout config: src/agent_extensions/ui_evolution_config.ts"
+          ],
+          "timestamp": "2026-11-30T08:27:28.068Z"
+        },
+        {
+          "id": "log_1796027311739",
+          "command": "اپنے سسٹم میں کمانڈ کنسول کو جدید مگر یوزر کے لیے آسان ڈیزائن کرو",
+          "reply": "ایک جدید گلاس جمالیات کی طرف منتقلی کی گئی ہے جس میں پیچیدہ ٹولز کو چھپا کر اور سادہ، کمپیکٹ نیویگیشن شامل کی گئی ہے تاکہ استعمال میں آسانی اور وضاحت کو ترجیح دی جا سکے۔ فرنٹ اینڈ اور بیک اینڈ دونوں پر نئی تبدیلی لائیو لاگو کر دی گئی ہے۔",
+          "language": "ur",
+          "actions": [
+            "UI Evolution applied: modern_glass · easy_guided",
+            "Updated backend policy: server_extensions/ui_evolution_policy.ts",
+            "Updated frontend layout config: src/agent_extensions/ui_evolution_config.ts"
+          ],
+          "timestamp": "2026-11-30T08:28:31.739Z"
+        },
+        {
+          "id": "log_1796030867218",
+          "command": "Link app: Cricbuzz (url)",
+          "reply": "Cricbuzz linked and understood (5 features detected).",
+          "language": "en",
+          "actions": [
+            "Linked app: Cricbuzz",
+            "Connection mode: url",
+            "Updated Linked Apps registry & Benchmark matrix"
+          ],
+          "timestamp": "2026-11-30T09:27:47.218Z"
+        },
+        {
+          "id": "log_1796030870551",
+          "command": "کون کون سی ایپس لنکڈ ہیں؟",
+          "reply": "اس وقت کل 1 ایپس لنکڈ ہیں: Cricbuzz (URL)۔",
+          "language": "ur",
+          "actions": [
+            "Checked Linked Apps registry (1 linked)"
+          ],
+          "timestamp": "2026-11-30T09:27:50.551Z"
+        },
+        {
+          "id": "log_1796032378095",
+          "command": "تمہیں کیا یاد ہے اور موجودہ فوکس کیا ہے؟",
+          "reply": "موجودہ لاک شدہ مقصد: \"Broadcast Lower-Third Polish\"۔ میموری ونڈو میں 10/16 حالیہ گفتگو اور 2 مستقل نکات محفوظ ہیں (1 علیحدہ محفوظ مقاصد)۔ اہم نکات: Always include concise Urdu tips؛ Stay strictly focused on the active user goal without mixing unrelated objectives.۔",
+          "language": "ur",
+          "actions": [
+            "Checked Agent Memory (10 turns, 2 facts)"
+          ],
+          "goalTitle": "Broadcast Lower-Third Polish",
+          "timestamp": "2026-11-30T09:52:58.095Z"
+        }
+      ],
+      "rollingSummary": "",
+      "lastCompactedAt": null
+    }
   },
   "broadcastConfig": {
     "theme": "emerald",
@@ -1178,5 +1486,7 @@
       "nrr": -1.48,
       "points": 2
     }
-  ]
+  ],
+  "linkedApps": [],
+  "connectedRepos": []
 }

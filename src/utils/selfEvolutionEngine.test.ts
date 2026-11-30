@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSeedStore } from '../data/seedData';
 import {
+  createDefaultUiConfig,
   executeEvolvedBackendLogic,
   generateBackendExtensionSource,
   generateBackendRegistrySource,
   generateFrontendExtensionSource,
   generateFrontendRegistrySource,
+  generateUiConfigFrontendSource,
+  generateUiPolicyBackendSource,
+  isUiEvolutionCommand,
   sanitizeSlug,
   toPascalCase,
   type FullStackUpgradeBlueprint,
@@ -108,4 +112,37 @@ test('target_chase_advisor computes realistic RRR from needed runs and remaining
     { runsNeeded: 48, ballsRemaining: 24 }
   );
   assert.ok(output.secondaryMetric.includes('Need 48 off 24 balls (RRR 12)'));
+});
+
+test('isUiEvolutionCommand distinguishes UI redesign commands from match scoring or cricket tools', () => {
+  assert.equal(
+    isUiEvolutionCommand('اپنے سسٹم میں کمانڈ کنسول کو جدید مگر یوزر کے لیے آسان ڈیزائن کرو'),
+    true
+  );
+  assert.equal(
+    isUiEvolutionCommand('Redesign the command console to be modern and simple'),
+    true
+  );
+  assert.equal(
+    isUiEvolutionCommand('Score 6 runs for Babar Azam'),
+    false
+  );
+  assert.equal(
+    isUiEvolutionCommand('خود کو اپ گریڈ کرو: نیا پاور پلے پریشر میٹر بناؤ'),
+    false
+  );
+});
+
+test('UI evolution source emitters generate valid TypeScript modules', () => {
+  const cfg = {
+    ...createDefaultUiConfig(),
+    isCustomized: true,
+    consoleStyle: 'modern_glass' as const,
+    consoleEaseMode: 'easy_guided' as const,
+  };
+  const backendSrc = generateUiPolicyBackendSource(cfg);
+  const frontendSrc = generateUiConfigFrontendSource(cfg);
+  assert.ok(backendSrc.includes('export const activeUiPolicy'));
+  assert.ok(frontendSrc.includes('export const evolvedUiConfig'));
+  assert.ok(frontendSrc.includes('"consoleStyle": "modern_glass"'));
 });

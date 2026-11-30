@@ -311,6 +311,138 @@ export interface AgentSkill {
   createdAt: string;
 }
 
+export type ConsoleThemeStyle =
+  | 'classic'
+  | 'modern_glass'
+  | 'minimal_clean'
+  | 'dark_pro';
+
+export type ConsoleEaseMode = 'standard' | 'easy_guided';
+
+export interface UiEvolutionConfig {
+  isCustomized: boolean;
+  consoleStyle: ConsoleThemeStyle;
+  consoleEaseMode: ConsoleEaseMode;
+  accentColor: 'emerald' | 'indigo' | 'amber' | 'slate';
+  showAdvancedPanelsByDefault: boolean;
+  compactHistory: boolean;
+  customTitleEn?: string;
+  customTitleUr?: string;
+  customSubtitleEn?: string;
+  customSubtitleUr?: string;
+  customQuickCommandsEn?: string[];
+  customQuickCommandsUr?: string[];
+  rationaleEn?: string;
+  rationaleUr?: string;
+  modifiedFiles?: string[];
+  updatedAt?: string;
+}
+
+export type LinkedAppType = 'url' | 'screenshot' | 'api_feed';
+
+export interface LinkedApp {
+  id: string;
+  name: string;
+  connectionType: LinkedAppType;
+  sourceUrl?: string;
+  category: string;
+  status: 'linked' | 'sync_error';
+  understoodSummaryEn: string;
+  understoodSummaryUr: string;
+  detectedFeatures: string[];
+  gapsVsUs: string[];
+  sampleDataPreview?: string;
+  lastSyncedAt: string;
+}
+
+export type FocusStrictness = 'strict' | 'balanced';
+
+export interface AgentGoalItem {
+  id: string;
+  title: string;
+  scopeNotes?: string;
+  status: 'active' | 'parked' | 'completed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemoryFact {
+  id: string;
+  content: string;
+  category: 'rule' | 'preference' | 'decision' | 'context';
+  createdAt: string;
+}
+
+export interface MemoryTurn {
+  id: string;
+  command: string;
+  reply: string;
+  language: LanguageMode;
+  actions: string[];
+  goalTitle?: string;
+  timestamp: string;
+}
+
+export interface AgentMemoryState {
+  focusStrictness: FocusStrictness;
+  contextWindowLimit: number;
+  goals: AgentGoalItem[];
+  pinnedFacts: MemoryFact[];
+  episodicTurns: MemoryTurn[];
+  rollingSummary: string;
+  lastCompactedAt: string | null;
+}
+
+export type RepoSourceType = 'github' | 'uploaded_files';
+
+export interface RepoFunctionInfo {
+  id: string;
+  name: string;
+  kind: 'function' | 'arrow' | 'method' | 'class';
+  filePath: string;
+  line: number;
+  params: string;
+  exported: boolean;
+  preview: string;
+}
+
+export interface RepoComparisonReport {
+  goal: string;
+  summaryEn: string;
+  summaryUr: string;
+  repoStrengths: string[];
+  repoGaps: string[];
+  recommendedUpdates: string[];
+  analyzedAt: string;
+}
+
+export interface RepoUpdateRecord {
+  id: string;
+  goal: string;
+  filePath: string;
+  summaryEn: string;
+  summaryUr: string;
+  beforePreview: string;
+  afterPreview: string;
+  appliedAt: string;
+}
+
+export interface ConnectedRepo {
+  id: string;
+  name: string;
+  sourceType: RepoSourceType;
+  repoUrl?: string;
+  owner?: string;
+  repoName?: string;
+  branch: string;
+  filesCount: number;
+  filePaths: string[];
+  functions: RepoFunctionInfo[];
+  lastComparison?: RepoComparisonReport;
+  updates: RepoUpdateRecord[];
+  lastSyncedAt: string;
+}
+
 export interface AgentState {
   version: string;
   capabilities: string[];
@@ -318,6 +450,8 @@ export interface AgentState {
   commandLogs: AgentCommandLog[];
   debugState?: DebugSystemState;
   skills?: AgentSkill[];
+  uiConfig?: UiEvolutionConfig;
+  memory?: AgentMemoryState;
 }
 
 export interface AppStore {
@@ -325,6 +459,8 @@ export interface AppStore {
   activeMatchId: string;
   players: PlayerProfile[];
   benchmarks: BenchmarkApp[];
+  linkedApps: LinkedApp[];
+  connectedRepos: ConnectedRepo[];
   agentState: AgentState;
   broadcastConfig: BroadcastConfig;
   standings: TournamentStanding[];

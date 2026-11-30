@@ -4,6 +4,7 @@ import type {
   FullStackEvolutionMeta,
   MatchState,
   PlayerProfile,
+  UiEvolutionConfig,
 } from '../types/cricket';
 import { calcCurrentRunRate, formatOvers } from './cricketEngine';
 
@@ -396,4 +397,47 @@ export function buildEvolutionMeta(
     backendCodePreview: backendCodePreview.slice(0, 1200),
     frontendCodePreview: frontendCodePreview.slice(0, 1200),
   };
+}
+
+export function createDefaultUiConfig(): UiEvolutionConfig {
+  return {
+    isCustomized: false,
+    consoleStyle: 'classic',
+    consoleEaseMode: 'standard',
+    accentColor: 'emerald',
+    showAdvancedPanelsByDefault: true,
+    compactHistory: false,
+  };
+}
+
+export function isUiEvolutionCommand(command: string): boolean {
+  const text = command.trim();
+  if (!text) return false;
+  const mentionsConsoleOrUi =
+    /کمانڈ کنسول|کنسول|ڈیزائن|انٹرفیس|یو آئی|لے آؤٹ|تھیم|command\s*console|console\s*ui|ui\/ux|layout|theme|interface|dark\s*mode|light\s*mode/i.test(
+      text
+    );
+  const mentionsRedesignIntent =
+    /جدید|آسان|سادہ|بہتر|تبدیل|بدلو|نیا|ڈیزائن کرو|اپ\s?گریڈ|بناؤ|redesign|modern|easy|simple|simplify|clean|compact|minimal|upgrade|improve|change|style/i.test(
+      text
+    );
+  return mentionsConsoleOrUi && mentionsRedesignIntent;
+}
+
+export function generateUiPolicyBackendSource(cfg: UiEvolutionConfig): string {
+  return `import type { UiEvolutionConfig } from '../src/types/cricket';
+
+export const activeUiPolicy: UiEvolutionConfig = ${JSON.stringify(cfg, null, 2)};
+
+export function getActiveUiPolicy(): UiEvolutionConfig {
+  return activeUiPolicy;
+}
+`;
+}
+
+export function generateUiConfigFrontendSource(cfg: UiEvolutionConfig): string {
+  return `import type { UiEvolutionConfig } from '../types/cricket';
+
+export const evolvedUiConfig: UiEvolutionConfig = ${JSON.stringify(cfg, null, 2)};
+`;
 }

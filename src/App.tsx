@@ -8,6 +8,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PlayersStatsView } from './components/PlayersStatsView';
 import { TopNav, type ActiveTab } from './components/TopNav';
 import type {
+  AgentCommandLog,
   AppStore,
   BroadcastConfig,
   LanguageMode,
@@ -133,26 +134,35 @@ export default function App() {
     };
   }, [autoFixEnabled, triggerRuntimeAutoFix]);
 
-  const postAndUpdate = async (
+  const postAndUpdateJson = async (
     url: string,
     body: Record<string, unknown>
-  ): Promise<void> => {
+  ): Promise<Record<string, unknown>> => {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const data = await res.json();
+    const data = (await res.json()) as Record<string, unknown>;
     if (data.store) {
       setStore(data.store as AppStore);
     }
     if (!res.ok) {
-      const errMsg = data.error || 'Request failed';
+      const errMsg =
+        typeof data.error === 'string' ? data.error : 'Request failed';
       if (autoFixEnabled && !url.startsWith('/api/agent/debug')) {
         void triggerRuntimeAutoFix(errMsg, 'api', url);
       }
       throw new Error(errMsg);
     }
+    return data;
+  };
+
+  const postAndUpdate = async (
+    url: string,
+    body: Record<string, unknown>
+  ): Promise<void> => {
+    await postAndUpdateJson(url, body);
   };
 
   const activeMatch = store?.matches.find((m) => m.id === store.activeMatchId);
@@ -203,10 +213,16 @@ export default function App() {
           <AgentHubView
             agentState={store.agentState}
             activeMatch={activeMatch}
+            linkedApps={store.linkedApps ?? []}
+            connectedRepos={store.connectedRepos ?? []}
             language={language}
-            onExecuteCommand={(command) =>
-              postAndUpdate('/api/agent/command', { command, language })
-            }
+            onExecuteCommand={async (command) => {
+              const data = await postAndUpdateJson('/api/agent/command', {
+                command,
+                language,
+              });
+              return data.log as AgentCommandLog | undefined;
+            }}
             onInstallOrToggleUpgrade={(action, upgradeId) =>
               postAndUpdate('/api/agent/upgrade', { action, upgradeId })
             }
@@ -219,6 +235,7 @@ export default function App() {
             onRollbackUpgrade={(upgradeId) =>
               postAndUpdate('/api/agent/evolve/rollback', { upgradeId })
             }
+            onResetUiConfig={() => postAndUpdate('/api/agent/ui-config/reset', {})}
             onScanAndFixDebug={() => postAndUpdate('/api/agent/debug/scan', {})}
             onAutoFixDebugError={(payload) =>
               postAndUpdate('/api/agent/debug/autofix', {
@@ -240,6 +257,15 @@ export default function App() {
             }
             onRunSkill={(skillId) =>
               postAndUpdate('/api/agent/skills/run', { skillId })
+            }
+            onUpdateGoal={(payload) =>
+              postAndUpdate('/api/agent/memory/goal', payload)
+            }
+            onUpdateFact={(payload) =>
+              postAndUpdate('/api/agent/memory/fact', payload)
+            }
+            onUpdateMemorySettings={(payload) =>
+              postAndUpdate('/api/agent/memory/settings', payload)
             }
             onNavigateTab={(tab) => setActiveTab(tab)}
           />
@@ -307,10 +333,25 @@ export default function App() {
         {activeTab === 'benchmarks' && (
           <BenchmarksView
             benchmarks={store.benchmarks}
+            linkedApps={store.linkedApps ?? []}
+            connectedRepos={store.connectedRepos ?? []}
             language={language}
             onAnalyzeApp={(appName) =>
               postAndUpdate('/api/agent/benchmark', { appName })
             }
+            onLinkApp={(payload) => postAndUpdate('/api/apps/link', payload)}
+            onSyncLinkedApp={(appId) =>
+              postAndUpdate('/api/apps/sync', { appId })
+            }
+            onUnlinkApp={(appId) =>
+              postAndUpdate('/api/apps/unlink', { appId })
+            }
+            onConnectRepo={(payload) => postAndUpdate('/api/repos/connect', payload)}
+            onSyncRepo={(repoId) => postAndUpdate('/api/repos/sync', { repoId })}
+            onDisconnectRepo={(repoId) =>
+              postAndUpdate('/api/repos/disconnect', { repoId })
+            }
+            onRunRepoTask={(payload) => postAndUpdate('/api/repos/task', payload)}
             onSendGapToUpgrade={async (instruction) => {
               await postAndUpdate('/api/agent/upgrade', {
                 action: 'synthesize',

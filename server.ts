@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { execFile } from 'child_process';
+import dns from 'dns';
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -20,11 +21,15 @@ import {
 } from './src/utils/selfHealEngine';
 import {
   buildEvolutionMeta,
+  createDefaultUiConfig,
   executeEvolvedBackendLogic,
   generateBackendExtensionSource,
   generateBackendRegistrySource,
   generateFrontendExtensionSource,
   generateFrontendRegistrySource,
+  generateUiConfigFrontendSource,
+  generateUiPolicyBackendSource,
+  isUiEvolutionCommand,
   sanitizeSlug,
   type FullStackUpgradeBlueprint,
 } from './src/utils/selfEvolutionEngine';
@@ -32,6 +37,40 @@ import {
   createDefaultSkills,
   executeAgentSkill,
 } from './src/utils/skillsEngine';
+import {
+  buildVoiceTtsStyle,
+  normalizeTextForSpeech,
+  stripDataUrlPrefix,
+} from './src/utils/voiceHelpers';
+import {
+  deriveAppNameFromUrl,
+  formatLinkedAppsSummary,
+  isListLinkedAppsQuery,
+  isSafeResolvedIp,
+  validateExternalAppUrl,
+} from './src/utils/appConnectorHelpers';
+import {
+  buildFocusedPromptContext,
+  clampContextWindowLimit,
+  detectMemoryIntent,
+  formatMemoryStatusReply,
+  getActiveGoal,
+  normalizeMemoryState,
+  recordMemoryTurn,
+  removePinnedFact,
+  setOrSwitchGoal,
+  updateGoalStatus,
+  upsertPinnedFact,
+} from './src/utils/memoryEngine';
+import {
+  extractFunctionsFromSource,
+  formatRepoFunctionsSummary,
+  isInspectableCodeFile,
+  parseGitHubRepoUrl,
+  sanitizeRepoId,
+  sanitizeRepoRelativePath,
+  scoreRepoFilePriority,
+} from './src/utils/repoEngine';
 
 const execFileAsync = promisify(execFile);
 import type {
@@ -41,10 +80,20 @@ import type {
   AppStore,
   BenchmarkApp,
   BroadcastConfig,
+  ConnectedRepo,
+  ConsoleEaseMode,
+  ConsoleThemeStyle,
   DebugIncident,
   LanguageMode,
+  LinkedApp,
+  LinkedAppType,
   MatchState,
+  MemoryFact,
   PlayerProfile,
+  RepoComparisonReport,
+  RepoFunctionInfo,
+  RepoUpdateRecord,
+  UiEvolutionConfig,
 } from './src/types/cricket';
 
 const PORT = 3000;
@@ -58,9 +107,38 @@ function normalizeStore(store: AppStore): AppStore {
   if (!store.agentState.skills || store.agentState.skills.length === 0) {
     store.agentState.skills = createDefaultSkills();
   }
+  if (!store.agentState.uiConfig) {
+    store.agentState.uiConfig = createDefaultUiConfig();
+  }
+  if (!Array.isArray(store.linkedApps)) {
+    store.linkedApps = [];
+  }
+  if (!Array.isArray(store.connectedRepos)) {
+    store.connectedRepos = [];
+  }
+  store.agentState.memory = normalizeMemoryState(
+    store.agentState.memory,
+    store.agentState.commandLogs
+  );
   const healCap = 'Autonomous Self-Healing Debugging & Auto-Fix System';
   if (!store.agentState.capabilities.includes(healCap)) {
     store.agentState.capabilities.push(healCap);
+  }
+  const voiceCap = 'Bilingual Voice Command Input & Spoken AI Replies';
+  if (!store.agentState.capabilities.includes(voiceCap)) {
+    store.agentState.capabilities.push(voiceCap);
+  }
+  const connCap = 'External App Connector (URL, Screenshot & API Feed)';
+  if (!store.agentState.capabilities.includes(connCap)) {
+    store.agentState.capabilities.push(connCap);
+  }
+  const memCap = 'Multi-Tier Context Memory & Strict Goal Focus Lock';
+  if (!store.agentState.capabilities.includes(memCap)) {
+    store.agentState.capabilities.push(memCap);
+  }
+  const repoCap = 'App Repository Connector (Direct Function Reader, Goal Updates & Comparison)';
+  if (!store.agentState.capabilities.includes(repoCap)) {
+    store.agentState.capabilities.push(repoCap);
   }
   return store;
 }
@@ -206,9 +284,13 @@ async function evolveFullStackUpgrade(
     .map((u) => u.title)
     .join(', ');
   const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);
+  const activeGoal = store.agentState.memory
+    ? getActiveGoal(store.agentState.memory)
+    : undefined;
   const prompt = `You are the Full-Stack Self-Upgrade Architect inside CricAgent Studio (v${store.agentState.version}).
 Existing upgrades: ${existingTitles}.
 Active Match: ${activeMatch?.title ?? 'Live T20 Match'}.
+${activeGoal ? `Locked Focus Goal (stay aligned): ${activeGoal.title}${activeGoal.scopeNotes ? ` — ${activeGoal.scopeNotes}` : ''}` : ''}
 User Self-Upgrade Command: "${instruction}".
 
 Design a real FULL-STACK upgrade module that adds BOTH:
@@ -434,6 +516,205 @@ Provide concise English + Urdu titles, summaries, action labels, 2 inputFields (
   return upgrade;
 }
 
+async function evolveUiDesign(
+  store: AppStore,
+  instruction: string
+): Promise<UiEvolutionConfig> {
+  const ai = getGeminiClient();
+  const currentUi = store.agentState.uiConfig ?? createDefaultUiConfig();
+
+  const prompt = `You are the UI/UX Self-Evolution Architect inside CricAgent Studio (v${store.agentState.version}).
+Current UI Config: ${JSON.stringify(currentUi)}
+User UI Redesign Command: "${instruction}"
+
+Design a real, concrete UI/UX upgrade for the Command Console and Agent Hub so the user immediately sees a cleaner, more modern, and easier-to-use interface.
+Choose:
+- consoleStyle: "modern_glass" (sleek modern studio console with guided cards), "minimal_clean" (ultra-clean light minimal console), or "dark_pro" (high-contrast dark broadcast control room). Default to "modern_glass" if the user asks for modern + easy/simple.
+- consoleEaseMode: "easy_guided" (shows 1-click friendly starter actions, simpler wording, and tidy collapsible history) or "standard". Pick "easy_guided" whenever the user asks for easy/simple/user-friendly design.
+- accentColor: "emerald" | "indigo" | "amber" | "slate"
+- showAdvancedPanelsByDefault: boolean (false when user asks for simple/easy/clean UI so heavy developer tools tuck into a clean toggle; true otherwise)
+- compactHistory: boolean (true for easy/clean UI)
+- customTitleEn, customTitleUr, customSubtitleEn, customSubtitleUr (short, inviting titles/subtitles)
+- customQuickCommandsEn (3 short, easy commands), customQuickCommandsUr (3 short, easy Urdu commands)
+- rationaleEn, rationaleUr (1-sentence summary of what visibly changed).`;
+
+  const parsed = await generateJsonWithFallback<{
+    consoleStyle?: string;
+    consoleEaseMode?: string;
+    accentColor?: string;
+    showAdvancedPanelsByDefault?: boolean;
+    compactHistory?: boolean;
+    customTitleEn?: string;
+    customTitleUr?: string;
+    customSubtitleEn?: string;
+    customSubtitleUr?: string;
+    customQuickCommandsEn?: string[];
+    customQuickCommandsUr?: string[];
+    rationaleEn?: string;
+    rationaleUr?: string;
+  }>(ai, {
+    contents: prompt,
+    config: {
+      maxOutputTokens: 2048,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          consoleStyle: { type: Type.STRING },
+          consoleEaseMode: { type: Type.STRING },
+          accentColor: { type: Type.STRING },
+          showAdvancedPanelsByDefault: { type: Type.BOOLEAN },
+          compactHistory: { type: Type.BOOLEAN },
+          customTitleEn: { type: Type.STRING },
+          customTitleUr: { type: Type.STRING },
+          customSubtitleEn: { type: Type.STRING },
+          customSubtitleUr: { type: Type.STRING },
+          customQuickCommandsEn: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          customQuickCommandsUr: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+          },
+          rationaleEn: { type: Type.STRING },
+          rationaleUr: { type: Type.STRING },
+        },
+        required: [
+          'consoleStyle',
+          'consoleEaseMode',
+          'showAdvancedPanelsByDefault',
+          'rationaleEn',
+          'rationaleUr',
+        ],
+      },
+    },
+  });
+
+  const validStyles: ConsoleThemeStyle[] = [
+    'classic',
+    'modern_glass',
+    'minimal_clean',
+    'dark_pro',
+  ];
+  const safeStyle = validStyles.includes(parsed.consoleStyle as ConsoleThemeStyle)
+    ? (parsed.consoleStyle as ConsoleThemeStyle)
+    : /dark|سیاہ|ڈارک/i.test(instruction)
+      ? 'dark_pro'
+      : /minimal|سادہ/i.test(instruction)
+        ? 'minimal_clean'
+        : 'modern_glass';
+
+  const safeEase: ConsoleEaseMode =
+    parsed.consoleEaseMode === 'standard' || parsed.consoleEaseMode === 'easy_guided'
+      ? parsed.consoleEaseMode
+      : 'easy_guided';
+
+  const validAccents = ['emerald', 'indigo', 'amber', 'slate'] as const;
+  const safeAccent = validAccents.includes(
+    parsed.accentColor as (typeof validAccents)[number]
+  )
+    ? (parsed.accentColor as (typeof validAccents)[number])
+    : 'emerald';
+
+  const nextUiConfig: UiEvolutionConfig = {
+    isCustomized: true,
+    consoleStyle: safeStyle,
+    consoleEaseMode: safeEase,
+    accentColor: safeAccent,
+    showAdvancedPanelsByDefault:
+      typeof parsed.showAdvancedPanelsByDefault === 'boolean'
+        ? parsed.showAdvancedPanelsByDefault
+        : false,
+    compactHistory:
+      typeof parsed.compactHistory === 'boolean' ? parsed.compactHistory : true,
+    customTitleEn: parsed.customTitleEn?.trim() || 'Smart Command Studio',
+    customTitleUr:
+      parsed.customTitleUr?.trim() || 'اسمارٹ کمانڈ اسٹوڈیو — آسان اور جدید',
+    customSubtitleEn:
+      parsed.customSubtitleEn?.trim() ||
+      'Pick a guided action or type any cricket instruction in plain Urdu or English.',
+    customSubtitleUr:
+      parsed.customSubtitleUr?.trim() ||
+      'نیچے دیے گئے آسان بٹن چنیں یا سادہ اردو یا انگریزی میں کوئی بھی حکم لکھیں۔',
+    customQuickCommandsEn:
+      parsed.customQuickCommandsEn && parsed.customQuickCommandsEn.length > 0
+        ? parsed.customQuickCommandsEn.slice(0, 4)
+        : [
+            'Add 4 runs and update player stats',
+            'Show latest score on TV broadcast ticker',
+            'Analyze Cricbuzz vs our app',
+          ],
+    customQuickCommandsUr:
+      parsed.customQuickCommandsUr && parsed.customQuickCommandsUr.length > 0
+        ? parsed.customQuickCommandsUr.slice(0, 4)
+        : [
+            'اسکور میں 4 رنز شامل کرو',
+            'ٹی وی براڈکاسٹ پٹی اپ ڈیٹ کرو',
+            'Cricbuzz ایپ کا جائزہ لو',
+          ],
+    rationaleEn:
+      parsed.rationaleEn?.trim() ||
+      `Upgraded Command Console to ${safeStyle} with ${safeEase} UX.`,
+    rationaleUr:
+      parsed.rationaleUr?.trim() ||
+      `کمانڈ کنسول کو جدید (${safeStyle}) اور آسان گائیڈڈ ڈیزائن میں تبدیل کر دیا گیا ہے۔`,
+    modifiedFiles: [
+      'server_extensions/ui_evolution_policy.ts',
+      'src/agent_extensions/ui_evolution_config.ts',
+    ],
+    updatedAt: new Date().toISOString(),
+  };
+
+  fs.mkdirSync(SERVER_EXT_DIR, { recursive: true });
+  fs.mkdirSync(CLIENT_EXT_DIR, { recursive: true });
+
+  const backendPolicyPath = path.join(SERVER_EXT_DIR, 'ui_evolution_policy.ts');
+  const frontendConfigPath = path.join(CLIENT_EXT_DIR, 'ui_evolution_config.ts');
+  const prevBackendPolicy = fs.existsSync(backendPolicyPath)
+    ? fs.readFileSync(backendPolicyPath, 'utf8')
+    : null;
+  const prevFrontendConfig = fs.existsSync(frontendConfigPath)
+    ? fs.readFileSync(frontendConfigPath, 'utf8')
+    : null;
+
+  fs.writeFileSync(
+    backendPolicyPath,
+    generateUiPolicyBackendSource(nextUiConfig),
+    'utf8'
+  );
+  fs.writeFileSync(
+    frontendConfigPath,
+    generateUiConfigFrontendSource(nextUiConfig),
+    'utf8'
+  );
+
+  const tscOk = await verifyTypeScriptClean();
+  if (!tscOk) {
+    if (prevBackendPolicy !== null) {
+      fs.writeFileSync(backendPolicyPath, prevBackendPolicy, 'utf8');
+    } else if (fs.existsSync(backendPolicyPath)) {
+      fs.unlinkSync(backendPolicyPath);
+    }
+    if (prevFrontendConfig !== null) {
+      fs.writeFileSync(frontendConfigPath, prevFrontendConfig, 'utf8');
+    } else if (fs.existsSync(frontendConfigPath)) {
+      fs.unlinkSync(frontendConfigPath);
+    }
+    throw new Error(
+      'Generated UI evolution files failed TypeScript verification and were safely rolled back.'
+    );
+  }
+
+  store.agentState.uiConfig = nextUiConfig;
+  store.agentState.version = bumpMinorVersion(store.agentState.version);
+  const cap = `Evolved UI: ${nextUiConfig.consoleStyle} (${nextUiConfig.consoleEaseMode})`;
+  if (!store.agentState.capabilities.includes(cap)) {
+    store.agentState.capabilities.push(cap);
+  }
+  return nextUiConfig;
+}
+
 function syncBroadcastTicker(store: AppStore): void {
   const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);
   if (!activeMatch) return;
@@ -449,7 +730,7 @@ function syncBroadcastTicker(store: AppStore): void {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '12mb' }));
 
   let store = loadStore();
 
@@ -997,6 +1278,1011 @@ Last Ball: ${latestBall ? `${latestBall.label} - ${latestBall.batterName} facing
     }
   });
 
+  async function resolveAndVerifyPublicHost(hostname: string): Promise<void> {
+    const records = await dns.promises.lookup(hostname, { all: true });
+    if (!records || records.length === 0) {
+      throw new Error('Could not resolve external host.');
+    }
+    for (const rec of records) {
+      if (!isSafeResolvedIp(rec.address)) {
+        throw new Error('Blocked connection to private or local network address.');
+      }
+    }
+  }
+
+  async function linkAndUnderstandExternalApp(
+    targetStore: AppStore,
+    params: {
+      name?: string;
+      connectionType: LinkedAppType;
+      sourceUrl?: string;
+      imageBase64?: string;
+      imageMimeType?: string;
+    }
+  ): Promise<LinkedApp> {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      throw new Error(
+        'GEMINI_API_KEY is not configured. Add it in Settings > Secrets to link and understand external apps.'
+      );
+    }
+
+    const ai = getGeminiClient();
+    const v1betaAi = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    let safeUrl: string | undefined;
+    let derivedName = params.name?.trim() || '';
+    let samplePreview: string | undefined;
+    let rawContextNotes = '';
+
+    if (params.connectionType === 'url' || params.connectionType === 'api_feed') {
+      const check = validateExternalAppUrl(params.sourceUrl ?? '');
+      if (!check.ok) {
+        throw new Error(check.error);
+      }
+      safeUrl = check.normalizedUrl;
+      if (!derivedName) {
+        derivedName = deriveAppNameFromUrl(safeUrl);
+      }
+
+      if (params.connectionType === 'api_feed') {
+        await resolveAndVerifyPublicHost(check.hostname);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+          const feedRes = await fetch(safeUrl, {
+            method: 'GET',
+            redirect: 'manual',
+            signal: controller.signal,
+            headers: {
+              Accept: 'application/json, text/plain;q=0.9',
+              'User-Agent': 'CricAgent-Connector/1.0',
+            },
+          });
+          if (feedRes.status >= 300 && feedRes.status < 400) {
+            throw new Error(
+              'Direct feed endpoint returned a redirect; please provide the final public JSON endpoint URL.'
+            );
+          }
+          if (!feedRes.ok) {
+            throw new Error(`Feed endpoint returned HTTP ${feedRes.status}`);
+          }
+          const rawText = await feedRes.text();
+          samplePreview = rawText.slice(0, 1200);
+          rawContextNotes = `Live API / JSON Feed Payload Sample from ${safeUrl}:\n${rawText.slice(0, 4000)}`;
+        } finally {
+          clearTimeout(timer);
+        }
+      } else {
+        // URL inspection via Gemini URL Context (with Google Search fallback)
+        const urlInspectPrompt = `Inspect and understand the application at ${safeUrl}${derivedName ? ` (${derivedName})` : ''}. Summarize what the app does, its main cricket/scoring/broadcast/stats or product features, and its gaps vs an AI-powered live cricket scoring & broadcasting platform.`;
+        try {
+          const urlResp = await v1betaAi.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: urlInspectPrompt,
+            config: { tools: [{ urlContext: {} }] },
+          });
+          rawContextNotes = (urlResp.text ?? '').trim();
+        } catch {
+          // Fallback to Google Search grounding if urlContext cannot read the page directly
+          try {
+            const searchResp = await v1betaAi.models.generateContent({
+              model: 'gemini-4-hydrogen',
+              contents: urlInspectPrompt,
+              config: { tools: [{ googleSearch: {} }] },
+            });
+            rawContextNotes = (searchResp.text ?? '').trim();
+          } catch {
+            rawContextNotes = `Target URL: ${safeUrl}. App Name: ${derivedName}.`;
+          }
+        }
+      }
+    } else if (params.connectionType === 'screenshot') {
+      const cleanImg = stripDataUrlPrefix(params.imageBase64 ?? '');
+      if (!cleanImg || cleanImg.length > 8 * 1024 * 1024) {
+        throw new Error('A valid screenshot image (under 6MB) is required.');
+      }
+      const allowedImageMimes = ['image/png', 'image/jpeg', 'image/webp'];
+      const safeMime = allowedImageMimes.includes(params.imageMimeType ?? '')
+        ? (params.imageMimeType as string)
+        : 'image/png';
+      if (!derivedName) {
+        derivedName = 'Uploaded App Screenshot';
+      }
+
+      const visionResp = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: {
+          parts: [
+            { inlineData: { mimeType: safeMime, data: cleanImg } },
+            {
+              text: `Analyze this application screenshot (${derivedName}). Describe the app's purpose, UI layout, visible features (e.g. live scoring, stats, commentary, broadcast tools), and what gaps exist compared to an AI cricket scoring & broadcasting platform.`,
+            },
+          ],
+        },
+      });
+      rawContextNotes = (visionResp.text ?? '').trim();
+    }
+
+    const structured = await generateJsonWithFallback<{
+      appName?: string;
+      category?: string;
+      understoodSummaryEn?: string;
+      understoodSummaryUr?: string;
+      detectedFeatures?: string[];
+      gapsVsUs?: string[];
+      liveScoringScore?: number;
+      broadcastScore?: number;
+      analyticsScore?: number;
+      statsAutomationScore?: number;
+    }>(ai, {
+      contents: `Structure what our AI Agent just understood about this linked app.
+App Name Hint: "${derivedName}"
+Connection Type: "${params.connectionType}"
+Source URL: "${safeUrl ?? 'Uploaded Screenshot'}"
+Inspection Notes:
+${rawContextNotes || 'No extra inspection notes; infer carefully from app name and type.'}
+
+Return concise JSON with:
+- appName (clean product name)
+- category (e.g. "Live Cricket Scorer", "Sports Broadcast", "JSON Score Feed", etc.)
+- understoodSummaryEn (1-2 clear sentences explaining what this app does and how we linked/understood it)
+- understoodSummaryUr (1-2 clear Urdu sentences explaining what this app does and what our agent understood from it)
+- detectedFeatures (3-5 short strings)
+- gapsVsUs (2-4 short gaps or upgrade opportunities vs CricAgent Studio)
+- liveScoringScore, broadcastScore, analyticsScore, statsAutomationScore (integers 40-98).`,
+      config: {
+        maxOutputTokens: 2048,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            appName: { type: Type.STRING },
+            category: { type: Type.STRING },
+            understoodSummaryEn: { type: Type.STRING },
+            understoodSummaryUr: { type: Type.STRING },
+            detectedFeatures: { type: Type.ARRAY, items: { type: Type.STRING } },
+            gapsVsUs: { type: Type.ARRAY, items: { type: Type.STRING } },
+            liveScoringScore: { type: Type.INTEGER },
+            broadcastScore: { type: Type.INTEGER },
+            analyticsScore: { type: Type.INTEGER },
+            statsAutomationScore: { type: Type.INTEGER },
+          },
+          required: [
+            'appName',
+            'category',
+            'understoodSummaryEn',
+            'understoodSummaryUr',
+            'detectedFeatures',
+            'gapsVsUs',
+          ],
+        },
+      },
+    });
+
+    const finalName = structured.appName?.trim() || derivedName || 'Linked App';
+    const linkedRecord: LinkedApp = {
+      id: `linked_${Date.now()}`,
+      name: finalName,
+      connectionType: params.connectionType,
+      ...(safeUrl ? { sourceUrl: safeUrl } : {}),
+      category: structured.category?.trim() || 'Connected App',
+      status: 'linked',
+      understoodSummaryEn:
+        structured.understoodSummaryEn?.trim() ||
+        `Linked ${finalName} via ${params.connectionType}.`,
+      understoodSummaryUr:
+        structured.understoodSummaryUr?.trim() ||
+        `${finalName} کو کامیابی سے لنک کر کے اس کے فیچرز سمجھ لیے گئے ہیں۔`,
+      detectedFeatures: (structured.detectedFeatures ?? []).slice(0, 6),
+      gapsVsUs: (structured.gapsVsUs ?? []).slice(0, 4),
+      ...(samplePreview ? { sampleDataPreview: samplePreview } : {}),
+      lastSyncedAt: new Date().toISOString(),
+    };
+
+    const existingIdx = targetStore.linkedApps.findIndex(
+      (a) =>
+        (safeUrl && a.sourceUrl === safeUrl) ||
+        a.name.toLowerCase() === finalName.toLowerCase()
+    );
+    if (existingIdx !== -1) {
+      linkedRecord.id = targetStore.linkedApps[existingIdx].id;
+      targetStore.linkedApps[existingIdx] = linkedRecord;
+    } else {
+      targetStore.linkedApps.unshift(linkedRecord);
+    }
+
+    const benchEntry: BenchmarkApp = {
+      id: `bench_${Date.now()}`,
+      appName: finalName,
+      category: `${linkedRecord.category} · Linked (${params.connectionType})`,
+      liveScoringScore: Number(structured.liveScoringScore ?? 82),
+      broadcastScore: Number(structured.broadcastScore ?? 75),
+      analyticsScore: Number(structured.analyticsScore ?? 80),
+      statsAutomationScore: Number(structured.statsAutomationScore ?? 82),
+      strengths:
+        linkedRecord.detectedFeatures.length > 0
+          ? linkedRecord.detectedFeatures.slice(0, 3)
+          : ['Linked & analyzed live'],
+      gaps:
+        linkedRecord.gapsVsUs.length > 0
+          ? linkedRecord.gapsVsUs.slice(0, 3)
+          : ['Missing bilingual AI voice & self-upgrading tools'],
+      verdictEn: linkedRecord.understoodSummaryEn,
+      verdictUr: linkedRecord.understoodSummaryUr,
+      analyzedAt: linkedRecord.lastSyncedAt,
+    };
+
+    const benchIdx = targetStore.benchmarks.findIndex(
+      (b) => b.appName.toLowerCase() === finalName.toLowerCase()
+    );
+    if (benchIdx !== -1) {
+      targetStore.benchmarks[benchIdx] = {
+        ...benchEntry,
+        id: targetStore.benchmarks[benchIdx].id,
+      };
+    } else {
+      targetStore.benchmarks.unshift(benchEntry);
+    }
+
+    return linkedRecord;
+  }
+
+  // Link & Understand an external app (URL, Screenshot, or Public JSON/API Feed)
+  app.post('/api/apps/link', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { name, connectionType, sourceUrl, imageBase64, imageMimeType } =
+        req.body as {
+          name?: string;
+          connectionType?: LinkedAppType;
+          sourceUrl?: string;
+          imageBase64?: string;
+          imageMimeType?: string;
+        };
+
+      const safeType: LinkedAppType =
+        connectionType === 'screenshot' || connectionType === 'api_feed'
+          ? connectionType
+          : 'url';
+
+      const linkedApp = await linkAndUnderstandExternalApp(store, {
+        name,
+        connectionType: safeType,
+        sourceUrl,
+        imageBase64,
+        imageMimeType,
+      });
+
+      store.agentState.commandLogs.unshift({
+        id: `log_${Date.now()}`,
+        command: `Link app: ${linkedApp.name} (${linkedApp.connectionType})`,
+        language: 'en',
+        reply: `${linkedApp.name} linked and understood (${linkedApp.detectedFeatures.length} features detected).`,
+        executedActions: [
+          `Linked app: ${linkedApp.name}`,
+          `Connection mode: ${linkedApp.connectionType}`,
+          'Updated Linked Apps registry & Benchmark matrix',
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+
+      saveStore(store);
+      res.json({ store, linkedApp });
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Failed to link external app';
+      const isValidation =
+        msg.includes('required') ||
+        msg.includes('valid') ||
+        msg.includes('allowed') ||
+        msg.includes('Private') ||
+        msg.includes('Local') ||
+        msg.includes('Blocked') ||
+        msg.includes('credentials');
+      res.status(isValidation ? 400 : 502).json({ error: msg });
+    }
+  });
+
+  // Re-sync a linked URL or API feed app
+  app.post('/api/apps/sync', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { appId } = req.body as { appId?: string };
+      const existing = store.linkedApps.find((a) => a.id === appId);
+      if (!existing) {
+        res.status(404).json({ error: 'Linked app not found.' });
+        return;
+      }
+      if (existing.connectionType === 'screenshot') {
+        existing.lastSyncedAt = new Date().toISOString();
+        saveStore(store);
+        res.json({ store, linkedApp: existing });
+        return;
+      }
+      const synced = await linkAndUnderstandExternalApp(store, {
+        name: existing.name,
+        connectionType: existing.connectionType,
+        sourceUrl: existing.sourceUrl,
+      });
+      saveStore(store);
+      res.json({ store, linkedApp: synced });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to sync linked app',
+      });
+    }
+  });
+
+  // Unlink an external app
+  app.post('/api/apps/unlink', (req, res) => {
+    store = normalizeStore(store);
+    const { appId } = req.body as { appId?: string };
+    const idx = store.linkedApps.findIndex((a) => a.id === appId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Linked app not found.' });
+      return;
+    }
+    store.linkedApps.splice(idx, 1);
+    saveStore(store);
+    res.json({ store });
+  });
+
+  // --- App Repository Connector (Confined Workspace, Direct Function Reader, Goal Updates & Comparison) ---
+  const REPOS_ROOT = path.resolve(DATA_DIR, 'repos');
+
+  function resolveRepoDir(repoId: string): string {
+    const safeId = sanitizeRepoId(repoId);
+    const resolved = path.resolve(REPOS_ROOT, safeId);
+    if (!resolved.startsWith(REPOS_ROOT + path.sep)) {
+      throw new Error('Invalid repository workspace path.');
+    }
+    return resolved;
+  }
+
+  function resolveRepoFilePath(repoId: string, relPath: string): {
+    safeRelPath: string;
+    absPath: string;
+  } {
+    const safeRel = sanitizeRepoRelativePath(relPath);
+    if (!safeRel) {
+      throw new Error('Invalid relative file path inside repository.');
+    }
+    const repoDir = resolveRepoDir(repoId);
+    const absPath = path.resolve(repoDir, safeRel);
+    if (!absPath.startsWith(repoDir + path.sep)) {
+      throw new Error('Path traversal outside repository workspace is blocked.');
+    }
+    return { safeRelPath: safeRel, absPath };
+  }
+
+  function scanRepoWorkspace(repoId: string): {
+    filePaths: string[];
+    functions: RepoFunctionInfo[];
+  } {
+    const repoDir = resolveRepoDir(repoId);
+    if (!fs.existsSync(repoDir)) {
+      return { filePaths: [], functions: [] };
+    }
+    const filePaths: string[] = [];
+    const functions: RepoFunctionInfo[] = [];
+
+    const walk = (dir: string) => {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (!full.startsWith(repoDir + path.sep)) continue;
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (entry.isFile()) {
+          const rel = path.relative(repoDir, full).replace(/\\/g, '/');
+          if (!isInspectableCodeFile(rel)) continue;
+          filePaths.push(rel);
+          const content = fs.readFileSync(full, 'utf8');
+          functions.push(...extractFunctionsFromSource(rel, content));
+        }
+      }
+    };
+    walk(repoDir);
+    filePaths.sort();
+    return { filePaths, functions };
+  }
+
+  async function fetchGitHubRepoToWorkspace(
+    repoId: string,
+    repoUrl: string,
+    requestedBranch?: string
+  ): Promise<{
+    owner: string;
+    repoName: string;
+    branch: string;
+    normalizedUrl: string;
+    filePaths: string[];
+    functions: RepoFunctionInfo[];
+  }> {
+    const parsed = parseGitHubRepoUrl(repoUrl);
+    if (!parsed.ok) {
+      throw new Error(parsed.error);
+    }
+
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'CricAgent-RepoConnector',
+    };
+    if (process.env.GITHUB_TOKEN) {
+      headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+    }
+
+    let branch = requestedBranch?.trim() || parsed.branch;
+    if (branch && (branch.includes('..') || !/^[a-zA-Z0-9._/-]+$/.test(branch))) {
+      throw new Error('Invalid GitHub branch name.');
+    }
+
+    if (!branch) {
+      const metaRes = await fetch(
+        `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`,
+        { headers, redirect: 'manual', signal: AbortSignal.timeout(7000) }
+      );
+      if (!metaRes.ok) {
+        throw new Error(
+          `GitHub repository lookup failed (${metaRes.status}). Make sure the repository is public.`
+        );
+      }
+      const meta = (await metaRes.json()) as { default_branch?: string };
+      branch = meta.default_branch || 'main';
+    }
+
+    const treeRes = await fetch(
+      `https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+      { headers, redirect: 'manual', signal: AbortSignal.timeout(8000) }
+    );
+    if (!treeRes.ok) {
+      throw new Error(
+        `Could not read repository file tree on branch "${branch}" (${treeRes.status}).`
+      );
+    }
+
+    const treeData = (await treeRes.json()) as {
+      tree?: Array<{ path?: string; type?: string; size?: number }>;
+    };
+
+    const candidateFiles = (treeData.tree ?? [])
+      .filter(
+        (item) =>
+          item.type === 'blob' &&
+          typeof item.path === 'string' &&
+          (item.size ?? 0) <= 150000 &&
+          isInspectableCodeFile(item.path)
+      )
+      .sort(
+        (a, b) =>
+          scoreRepoFilePriority(b.path!) - scoreRepoFilePriority(a.path!)
+      )
+      .slice(0, 16);
+
+    if (candidateFiles.length === 0) {
+      throw new Error(
+        'No supported source code files (.ts, .tsx, .js, .py, .go, etc.) were found in this repository.'
+      );
+    }
+
+    const repoDir = resolveRepoDir(repoId);
+    fs.mkdirSync(repoDir, { recursive: true });
+
+    for (const item of candidateFiles) {
+      const relPath = item.path!;
+      const safeTarget = resolveRepoFilePath(repoId, relPath);
+      const encodedPath = safeTarget.safeRelPath
+        .split('/')
+        .map((s) => encodeURIComponent(s))
+        .join('/');
+      const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/${encodeURIComponent(branch)}/${encodedPath}`;
+      const fileRes = await fetch(rawUrl, {
+        headers: { 'User-Agent': 'CricAgent-RepoConnector' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!fileRes.ok) continue;
+      const content = (await fileRes.text()).slice(0, 150000);
+      fs.mkdirSync(path.dirname(safeTarget.absPath), { recursive: true });
+      fs.writeFileSync(safeTarget.absPath, content, 'utf8');
+    }
+
+    const scanned = scanRepoWorkspace(repoId);
+    return {
+      owner: parsed.owner,
+      repoName: parsed.repo,
+      branch,
+      normalizedUrl: parsed.normalizedUrl,
+      filePaths: scanned.filePaths,
+      functions: scanned.functions,
+    };
+  }
+
+  async function runRepoGoalTask(
+    targetStore: AppStore,
+    repo: ConnectedRepo,
+    mode: 'compare' | 'update',
+    goalInput: string,
+    targetFilePath?: string
+  ): Promise<{
+    comparison?: RepoComparisonReport;
+    updateRecord?: RepoUpdateRecord;
+  }> {
+    const ai = getGeminiClient();
+    const activeGoal = targetStore.agentState.memory
+      ? getActiveGoal(targetStore.agentState.memory)
+      : undefined;
+    const effectiveGoal =
+      goalInput.trim() ||
+      activeGoal?.title ||
+      (mode === 'compare'
+        ? 'Compare functions and architecture against CricAgent Studio'
+        : 'Add a useful helper update aligned with app quality');
+
+    const repoDir = resolveRepoDir(repo.id);
+    const chosenFiles =
+      targetFilePath && repo.filePaths.includes(targetFilePath)
+        ? [
+            targetFilePath,
+            ...repo.filePaths.filter((p) => p !== targetFilePath).slice(0, 4),
+          ]
+        : repo.filePaths.slice(0, 5);
+
+    const fileSnippets = chosenFiles
+      .map((rel) => {
+        try {
+          const { absPath } = resolveRepoFilePath(repo.id, rel);
+          if (!fs.existsSync(absPath)) return '';
+          const txt = fs.readFileSync(absPath, 'utf8').slice(0, 4500);
+          return `--- FILE: ${rel} ---\n${txt}`;
+        } catch {
+          return '';
+        }
+      })
+      .filter(Boolean)
+      .join('\n\n');
+
+    const fnCatalog = repo.functions
+      .slice(0, 40)
+      .map((f) => `- ${f.filePath}:${f.line} -> ${f.kind} ${f.name}(${f.params})`)
+      .join('\n');
+
+    if (mode === 'compare') {
+      const prompt = `You are CricAgent Studio's Senior Code & Repository Architect (v${targetStore.agentState.version}).
+Analyze the connected external repository "${repo.name}" and perform a concrete comparative review against CricAgent Studio strictly according to the user's goal.
+
+User Command Goal: "${effectiveGoal}"
+${activeGoal ? `Locked Memory Goal: "${activeGoal.title}"` : ''}
+
+Our App (CricAgent Studio) Capabilities:
+${targetStore.agentState.capabilities.join(', ')}
+
+Connected Repository Parsed Functions (${repo.functions.length}):
+${fnCatalog || 'None'}
+
+Connected Repository Source Files:
+${fileSnippets || `Workspace dir: ${repoDir}`}
+
+Provide a structured bilingual comparison (English + Urdu) listing:
+- summaryEn, summaryUr (focused directly on the user's goal)
+- repoStrengths (2-4 concrete points referencing real functions/files)
+- repoGaps (2-4 concrete gaps or differences vs CricAgent Studio)
+- recommendedUpdates (2-4 concrete updates or improvements aligned with the goal).`;
+
+      const parsed = await generateJsonWithFallback<{
+        summaryEn?: string;
+        summaryUr?: string;
+        repoStrengths?: string[];
+        repoGaps?: string[];
+        recommendedUpdates?: string[];
+      }>(ai, {
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              summaryEn: { type: Type.STRING },
+              summaryUr: { type: Type.STRING },
+              repoStrengths: { type: Type.ARRAY, items: { type: Type.STRING } },
+              repoGaps: { type: Type.ARRAY, items: { type: Type.STRING } },
+              recommendedUpdates: { type: Type.ARRAY, items: { type: Type.STRING } },
+            },
+            required: [
+              'summaryEn',
+              'summaryUr',
+              'repoStrengths',
+              'repoGaps',
+              'recommendedUpdates',
+            ],
+          },
+        },
+      });
+
+      const report: RepoComparisonReport = {
+        goal: effectiveGoal,
+        summaryEn: parsed.summaryEn || `Compared ${repo.name} for goal: ${effectiveGoal}`,
+        summaryUr:
+          parsed.summaryUr ||
+          `مقصد "${effectiveGoal}" کے مطابق ${repo.name} کا تقابلی جائزہ مکمل کر لیا گیا۔`,
+        repoStrengths: parsed.repoStrengths ?? [],
+        repoGaps: parsed.repoGaps ?? [],
+        recommendedUpdates: parsed.recommendedUpdates ?? [],
+        analyzedAt: new Date().toISOString(),
+      };
+      repo.lastComparison = report;
+      return { comparison: report };
+    }
+
+    // mode === 'update'
+    const fallbackTarget = chosenFiles[0] || 'src/agent_update.ts';
+    const selectedRel =
+      sanitizeRepoRelativePath(targetFilePath || fallbackTarget) || fallbackTarget;
+    const { safeRelPath, absPath } = resolveRepoFilePath(repo.id, selectedRel);
+    const beforeContent = fs.existsSync(absPath)
+      ? fs.readFileSync(absPath, 'utf8')
+      : '';
+
+    const updatePrompt = `You are CricAgent Studio's Autonomous Repository Engineer.
+The user connected the repository "${repo.name}" and gave this exact goal/command:
+"${effectiveGoal}"
+
+Target File to update (or create cleanly if new): ${safeRelPath}
+Existing Functions in Repo:
+${fnCatalog || 'None'}
+
+Current Content of ${safeRelPath}:
+\`\`\`
+${beforeContent.slice(0, 9000)}
+\`\`\`
+
+Write the COMPLETE updated source code for ${safeRelPath} implementing the user's goal cleanly while preserving existing working exports/functions.
+Return JSON with:
+- targetFilePath: "${safeRelPath}" (or a clean relative file path inside the repo if a new module file is clearly required)
+- updatedContent: full valid source file text (no markdown backticks)
+- summaryEn: 1-2 sentence explanation of the added/updated function(s)
+- summaryUr: 1-2 sentence Urdu explanation of the update.`;
+
+    const parsed = await generateJsonWithFallback<{
+      targetFilePath?: string;
+      updatedContent?: string;
+      summaryEn?: string;
+      summaryUr?: string;
+    }>(ai, {
+      contents: updatePrompt,
+      config: {
+        maxOutputTokens: 8192,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            targetFilePath: { type: Type.STRING },
+            updatedContent: { type: Type.STRING },
+            summaryEn: { type: Type.STRING },
+            summaryUr: { type: Type.STRING },
+          },
+          required: ['updatedContent', 'summaryEn', 'summaryUr'],
+        },
+      },
+    });
+
+    if (!parsed.updatedContent?.trim()) {
+      throw new Error('AI returned empty repository update code.');
+    }
+
+    const finalTarget = resolveRepoFilePath(
+      repo.id,
+      parsed.targetFilePath || safeRelPath
+    );
+    const prevText = fs.existsSync(finalTarget.absPath)
+      ? fs.readFileSync(finalTarget.absPath, 'utf8')
+      : '';
+
+    fs.mkdirSync(path.dirname(finalTarget.absPath), { recursive: true });
+    fs.writeFileSync(
+      finalTarget.absPath,
+      parsed.updatedContent.slice(0, 150000),
+      'utf8'
+    );
+
+    const rescanned = scanRepoWorkspace(repo.id);
+    repo.filePaths = rescanned.filePaths;
+    repo.filesCount = rescanned.filePaths.length;
+    repo.functions = rescanned.functions;
+    repo.lastSyncedAt = new Date().toISOString();
+
+    const updateRecord: RepoUpdateRecord = {
+      id: `repoupd_${Date.now()}`,
+      goal: effectiveGoal,
+      filePath: finalTarget.safeRelPath,
+      summaryEn:
+        parsed.summaryEn || `Updated ${finalTarget.safeRelPath} for goal.`,
+      summaryUr:
+        parsed.summaryUr ||
+        `مقصد کے مطابق ${finalTarget.safeRelPath} میں نیا اپڈیٹ شامل کر دیا گیا۔`,
+      beforePreview: prevText.slice(0, 600),
+      afterPreview: parsed.updatedContent.slice(0, 900),
+      appliedAt: new Date().toISOString(),
+    };
+    repo.updates = [updateRecord, ...(repo.updates ?? [])].slice(0, 20);
+    return { updateRecord };
+  }
+
+  // Connect a GitHub repository URL or uploaded/pasted local app code files
+  app.post('/api/repos/connect', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { name, sourceType, repoUrl, branch, files } = req.body as {
+        name?: string;
+        sourceType?: 'github' | 'uploaded_files';
+        repoUrl?: string;
+        branch?: string;
+        files?: Array<{ path: string; content: string }>;
+      };
+
+      const mode = sourceType === 'uploaded_files' ? 'uploaded_files' : 'github';
+      const repoId = sanitizeRepoId(
+        `repo_${Date.now()}_${name || (repoUrl ? path.basename(repoUrl) : 'app')}`
+      );
+
+      let connected: ConnectedRepo;
+
+      if (mode === 'github') {
+        if (!repoUrl?.trim()) {
+          res.status(400).json({ error: 'GitHub repository URL is required.' });
+          return;
+        }
+        const synced = await fetchGitHubRepoToWorkspace(
+          repoId,
+          repoUrl,
+          branch
+        );
+        const displayName = name?.trim() || `${synced.owner}/${synced.repoName}`;
+        connected = {
+          id: repoId,
+          name: displayName,
+          sourceType: 'github',
+          repoUrl: synced.normalizedUrl,
+          owner: synced.owner,
+          repoName: synced.repoName,
+          branch: synced.branch,
+          filesCount: synced.filePaths.length,
+          filePaths: synced.filePaths,
+          functions: synced.functions,
+          updates: [],
+          lastSyncedAt: new Date().toISOString(),
+        };
+      } else {
+        if (!Array.isArray(files) || files.length === 0) {
+          res.status(400).json({ error: 'At least one repository code file is required.' });
+          return;
+        }
+        const repoDir = resolveRepoDir(repoId);
+        fs.mkdirSync(repoDir, { recursive: true });
+        let written = 0;
+
+        for (const f of files.slice(0, 25)) {
+          if (!f?.path || typeof f.content !== 'string') continue;
+          const safeTarget = resolveRepoFilePath(repoId, f.path);
+          if (!isInspectableCodeFile(safeTarget.safeRelPath)) continue;
+          fs.mkdirSync(path.dirname(safeTarget.absPath), { recursive: true });
+          fs.writeFileSync(
+            safeTarget.absPath,
+            f.content.slice(0, 150000),
+            'utf8'
+          );
+          written += 1;
+        }
+
+        if (written === 0) {
+          fs.rmSync(repoDir, { recursive: true, force: true });
+          res.status(400).json({
+            error:
+              'No valid code files (.ts, .tsx, .js, .py, .go, etc.) were provided.',
+          });
+          return;
+        }
+
+        const scanned = scanRepoWorkspace(repoId);
+        connected = {
+          id: repoId,
+          name: name?.trim() || 'Local App Repository',
+          sourceType: 'uploaded_files',
+          branch: branch?.trim() || 'main',
+          filesCount: scanned.filePaths.length,
+          filePaths: scanned.filePaths,
+          functions: scanned.functions,
+          updates: [],
+          lastSyncedAt: new Date().toISOString(),
+        };
+      }
+
+      store.connectedRepos = [connected, ...store.connectedRepos];
+      store.agentState.commandLogs.unshift({
+        id: `log_${Date.now()}`,
+        command: `Connect repository: ${connected.name}`,
+        language: 'en',
+        reply: `Connected "${connected.name}" (${connected.filesCount} files) and parsed ${connected.functions.length} functions directly.`,
+        executedActions: [
+          `Connected repository: ${connected.name}`,
+          `Parsed ${connected.functions.length} functions across ${connected.filesCount} files`,
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+      saveStore(store);
+      res.json({ store, repo: connected });
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Failed to connect repository';
+      const isValidation =
+        msg.includes('required') ||
+        msg.includes('valid') ||
+        msg.includes('allowed') ||
+        msg.includes('Invalid') ||
+        msg.includes('supported') ||
+        msg.includes('traversal');
+      res.status(isValidation ? 400 : 502).json({ error: msg });
+    }
+  });
+
+  // Re-sync a connected repository and re-read its functions
+  app.post('/api/repos/sync', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { repoId } = req.body as { repoId?: string };
+      const repo = store.connectedRepos.find((r) => r.id === repoId);
+      if (!repo) {
+        res.status(404).json({ error: 'Connected repository not found.' });
+        return;
+      }
+
+      if (repo.sourceType === 'github' && repo.repoUrl) {
+        const synced = await fetchGitHubRepoToWorkspace(
+          repo.id,
+          repo.repoUrl,
+          repo.branch
+        );
+        repo.filePaths = synced.filePaths;
+        repo.filesCount = synced.filePaths.length;
+        repo.functions = synced.functions;
+      } else {
+        const scanned = scanRepoWorkspace(repo.id);
+        repo.filePaths = scanned.filePaths;
+        repo.filesCount = scanned.filePaths.length;
+        repo.functions = scanned.functions;
+      }
+      repo.lastSyncedAt = new Date().toISOString();
+      saveStore(store);
+      res.json({ store, repo });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Failed to sync repository',
+      });
+    }
+  });
+
+  // Read exact source code & parsed functions of a file inside a connected repo
+  app.post('/api/repos/file', (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { repoId, filePath } = req.body as {
+        repoId?: string;
+        filePath?: string;
+      };
+      const repo = store.connectedRepos.find((r) => r.id === repoId);
+      if (!repo) {
+        res.status(404).json({ error: 'Connected repository not found.' });
+        return;
+      }
+      if (!filePath) {
+        res.status(400).json({ error: 'filePath is required.' });
+        return;
+      }
+      const target = resolveRepoFilePath(repo.id, filePath);
+      if (!fs.existsSync(target.absPath)) {
+        res.status(404).json({ error: 'File not found in connected repository.' });
+        return;
+      }
+      const content = fs.readFileSync(target.absPath, 'utf8');
+      const functions = extractFunctionsFromSource(target.safeRelPath, content);
+      res.json({ filePath: target.safeRelPath, content, functions });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Could not read repository file',
+      });
+    }
+  });
+
+  // Run goal-driven comparative review OR write/add code update in connected repository
+  app.post('/api/repos/task', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { repoId, mode, goal, targetFilePath } = req.body as {
+        repoId?: string;
+        mode?: 'compare' | 'update';
+        goal?: string;
+        targetFilePath?: string;
+      };
+      const repo = store.connectedRepos.find((r) => r.id === repoId);
+      if (!repo) {
+        res.status(404).json({ error: 'Connected repository not found.' });
+        return;
+      }
+      if (!goal?.trim()) {
+        res.status(400).json({ error: 'Please specify a goal or instruction.' });
+        return;
+      }
+      const taskMode = mode === 'update' ? 'update' : 'compare';
+      const result = await runRepoGoalTask(
+        store,
+        repo,
+        taskMode,
+        goal.trim(),
+        targetFilePath
+      );
+      const isUr = /[\u0600-\u06FF]/.test(goal);
+      const reply =
+        taskMode === 'update'
+          ? isUr
+            ? result.updateRecord?.summaryUr || 'ریپوزٹری میں نیا اپڈیٹ شامل کر دیا گیا۔'
+            : result.updateRecord?.summaryEn || 'Applied goal-driven update to repository.'
+          : isUr
+            ? result.comparison?.summaryUr || 'ریپوزٹری کا تقابلی جائزہ مکمل ہو گیا۔'
+            : result.comparison?.summaryEn || 'Completed comparative repository review.';
+
+      store.agentState.commandLogs.unshift({
+        id: `log_${Date.now()}`,
+        command: `[Repo: ${repo.name}] ${goal.trim()}`,
+        language: isUr ? 'ur' : 'en',
+        reply,
+        executedActions: [
+          taskMode === 'update'
+            ? `Updated repo file: ${result.updateRecord?.filePath}`
+            : `Completed comparative review of ${repo.name}`,
+          `Goal: ${goal.trim().slice(0, 80)}`,
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+
+      saveStore(store);
+      res.json({ store, repo, ...result });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Repository task failed',
+      });
+    }
+  });
+
+  // Disconnect a repository and delete its confined workspace copy
+  app.post('/api/repos/disconnect', (req, res) => {
+    store = normalizeStore(store);
+    const { repoId } = req.body as { repoId?: string };
+    const idx = store.connectedRepos.findIndex((r) => r.id === repoId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Connected repository not found.' });
+      return;
+    }
+    const [removed] = store.connectedRepos.splice(idx, 1);
+    try {
+      const repoDir = resolveRepoDir(removed.id);
+      if (fs.existsSync(repoDir)) {
+        fs.rmSync(repoDir, { recursive: true, force: true });
+      }
+    } catch {
+      // ignore cleanup errors
+    }
+    saveStore(store);
+    res.json({ store });
+  });
+
   // Self-Upgrade Endpoint: toggle/install existing upgrade OR synthesize a brand-new upgrade via Gemini
   app.post('/api/agent/upgrade', async (req, res) => {
     try {
@@ -1025,6 +2311,31 @@ Last Ball: ${latestBall ? `${latestBall.label} - ${latestBall.batterName} facing
         }
         saveStore(store);
         res.json({ store, upgrade: upg });
+        return;
+      }
+
+      if (isUiEvolutionCommand(instruction?.trim() || '')) {
+        const evolvedUi = await evolveUiDesign(
+          store,
+          instruction?.trim() || 'Modernize and simplify Command Console UI'
+        );
+        store.agentState.commandLogs.unshift({
+          id: `log_${Date.now()}`,
+          command: instruction?.trim() || 'UI/Console Evolution',
+          language: /[\u0600-\u06FF]/.test(instruction ?? '') ? 'ur' : 'en',
+          reply: /[\u0600-\u06FF]/.test(instruction ?? '')
+            ? evolvedUi.rationaleUr || 'کمانڈ کنسول کا نیا جدید اور آسان ڈیزائن لاگو کر دیا گیا ہے۔'
+            : evolvedUi.rationaleEn || 'Applied evolved modern and easy Command Console UI.',
+          executedActions: [
+            `Updated Command Console style to ${evolvedUi.consoleStyle} (${evolvedUi.consoleEaseMode})`,
+            'Generated & TS-verified backend/frontend UI config files',
+            `Upgraded Agent version to v${store.agentState.version}`,
+          ],
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        });
+        saveStore(store);
+        res.json({ store, uiConfig: evolvedUi });
         return;
       }
 
@@ -1124,6 +2435,254 @@ Last Ball: ${latestBall ? `${latestBall.label} - ${latestBall.batterName} facing
 
     saveStore(store);
     res.json({ store });
+  });
+
+  // Reset UI / Command Console evolution back to classic default
+  app.post('/api/agent/ui-config/reset', (_req, res) => {
+    store = normalizeStore(store);
+    const defaultUi = createDefaultUiConfig();
+    store.agentState.uiConfig = defaultUi;
+    const backendPolicyPath = path.join(SERVER_EXT_DIR, 'ui_evolution_policy.ts');
+    const frontendConfigPath = path.join(CLIENT_EXT_DIR, 'ui_evolution_config.ts');
+    if (fs.existsSync(backendPolicyPath)) fs.unlinkSync(backendPolicyPath);
+    if (fs.existsSync(frontendConfigPath)) fs.unlinkSync(frontendConfigPath);
+    saveStore(store);
+    res.json({ store, uiConfig: defaultUi });
+  });
+
+  // Voice Input: Transcribe spoken Urdu or English command via Gemini Audio Transcription
+  app.post('/api/agent/voice/transcribe', async (req, res) => {
+    const { audioBase64, mimeType, language } = req.body as {
+      audioBase64?: string;
+      mimeType?: string;
+      language?: LanguageMode;
+    };
+
+    if (!audioBase64 || !audioBase64.trim()) {
+      res.status(400).json({ error: 'Audio recording payload is required.' });
+      return;
+    }
+
+    const cleanBase64 = stripDataUrlPrefix(audioBase64);
+    if (!cleanBase64 || cleanBase64.length > 10 * 1024 * 1024) {
+      res.status(400).json({ error: 'Invalid or oversized audio recording.' });
+      return;
+    }
+
+    const normalizedMime =
+      typeof mimeType === 'string' && mimeType.startsWith('audio/')
+        ? mimeType.split(';')[0].trim()
+        : 'audio/webm';
+
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) {
+        throw new Error(
+          'GEMINI_API_KEY is not configured. Add it in Settings > Secrets to run live AI commands.'
+        );
+      }
+
+      const audioPrompt =
+        language === 'ur'
+          ? 'Transcribe this spoken cricket command accurately in Urdu or English exactly as spoken. Return only the transcribed command text with no extra commentary.'
+          : 'Transcribe this spoken cricket command accurately in English or Urdu exactly as spoken. Return only the transcribed command text with no extra commentary.';
+
+      const transcribeAttempts = [
+        { apiVersion: 'v1beta' as const, model: 'gemini-3.5-transcribe' },
+        { apiVersion: 'v1alpha' as const, model: 'gemini-3.5-transcribe' },
+        { apiVersion: 'v1beta' as const, model: 'gemini-4-hydrogen' },
+        { apiVersion: 'v1beta' as const, model: 'gemini-3.1-flash-lite' },
+      ];
+
+      let transcript = '';
+      let lastErr: unknown;
+
+      for (const attempt of transcribeAttempts) {
+        try {
+          const client = new GoogleGenAI({
+            apiKey,
+            apiVersion: attempt.apiVersion,
+            httpOptions: {
+              headers: {
+                'User-Agent': 'aistudio-build',
+              },
+            },
+          });
+          const response = await client.models.generateContent({
+            model: attempt.model,
+            contents: {
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: normalizedMime,
+                    data: cleanBase64,
+                  },
+                },
+                { text: audioPrompt },
+              ],
+            },
+          });
+          const text = (response.text ?? '').trim();
+          if (text) {
+            transcript = text;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (!transcript) {
+        if (lastErr instanceof Error) {
+          throw lastErr;
+        }
+        res.status(422).json({
+          error:
+            language === 'ur'
+              ? 'آواز واضح نہیں تھی، براہِ کرم دوبارہ بولیں۔'
+              : 'No clear speech detected. Please speak again.',
+        });
+        return;
+      }
+
+      res.json({ transcript });
+    } catch (err) {
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Voice transcription failed via Gemini.',
+      });
+    }
+  });
+
+  // Voice Output: Synthesize natural spoken Urdu or English reply via Gemini TTS
+  app.post('/api/agent/voice/tts', async (req, res) => {
+    const { text, language } = req.body as {
+      text?: string;
+      language?: LanguageMode;
+    };
+
+    if (!text || !text.trim()) {
+      res.status(400).json({ error: 'Text is required for speech synthesis.' });
+      return;
+    }
+
+    const langMode: LanguageMode =
+      language === 'ur' || /[\u0600-\u06FF]/.test(text) ? 'ur' : 'en';
+    const speechText = normalizeTextForSpeech(text);
+
+    if (!speechText) {
+      res.status(400).json({ error: 'No speakable text provided.' });
+      return;
+    }
+
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) {
+        throw new Error(
+          'GEMINI_API_KEY is not configured. Add it in Settings > Secrets to run live AI commands.'
+        );
+      }
+      const style = buildVoiceTtsStyle(langMode);
+
+      const attemptConfigs = [
+        {
+          apiVersion: 'v1beta' as const,
+          model: 'gemini-3.8-flash-lite-tts',
+          contents: [
+            {
+              role: 'user' as const,
+              parts: [{ text: speechText, speechMetadata: { style } }],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+            },
+          },
+        },
+        {
+          apiVersion: 'v1alpha' as const,
+          model: 'gemini-3.8-flash-lite-tts',
+          contents: [
+            {
+              role: 'user' as const,
+              parts: [{ text: speechText, speechMetadata: { style } }],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+            },
+          },
+        },
+        {
+          apiVersion: 'v1beta' as const,
+          model: 'gemini-3.8-flash-lite-tts',
+          contents: [
+            {
+              role: 'user' as const,
+              parts: [{ text: `Read aloud naturally: ${speechText}` }],
+            },
+          ],
+          config: {
+            responseModalities: ['AUDIO'],
+          },
+        },
+      ];
+
+      let base64Audio: string | undefined;
+      let lastErr: unknown;
+
+      for (const attempt of attemptConfigs) {
+        try {
+          const client = new GoogleGenAI({
+            apiKey,
+            apiVersion: attempt.apiVersion,
+            httpOptions: {
+              headers: {
+                'User-Agent': 'aistudio-build',
+              },
+            },
+          });
+          const response = await client.models.generateContent({
+            model: attempt.model,
+            contents: attempt.contents,
+            config: attempt.config,
+          });
+          const data =
+            response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (data) {
+            base64Audio = data;
+            break;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (!base64Audio) {
+        throw lastErr instanceof Error
+          ? lastErr
+          : new Error('Gemini TTS returned no audio data.');
+      }
+
+      res.json({
+        audioBase64: base64Audio,
+        mimeType: 'audio/wav',
+        voiceName: 'Kore',
+      });
+    } catch (err) {
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Voice synthesis failed via Gemini TTS.',
+      });
+    }
   });
 
   // Autonomous Self-Healing Debug System: Full integrity scan & auto-repair
@@ -1408,10 +2967,14 @@ Return clear English and Urdu diagnosis and repair explanations.`;
         .join('; ');
       const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);
 
+      const activeGoal = store.agentState.memory
+        ? getActiveGoal(store.agentState.memory)
+        : undefined;
       const skillPrompt = `You are the Self-Development Architect of CricAgent Studio v${store.agentState.version}.
 Existing Skills: ${existingNames}
 Competitor Cricket App Gaps: ${gapsSummary}
 Current Match Context: ${activeMatch?.title ?? 'Live T20 Match'}
+${activeGoal ? `Primary Locked Goal (align skill if relevant): ${activeGoal.title}` : ''}
 User Skill Development Goal (if empty, autonomously invent the highest-value missing cricket skill): "${goal?.trim() || 'Autonomously inspect existing skills and competitor gaps, and develop the highest-impact new cricket scoring, coaching, broadcast, or analytics skill'}".
 
 Design a new bilingual (English + Urdu) AgentSkill.
@@ -1541,6 +3104,121 @@ Return concise, crisp fields.`;
     }
   });
 
+  // Agent Memory & Focus Lock Endpoints
+  app.post('/api/agent/memory/goal', (req, res) => {
+    store = normalizeStore(store);
+    const memory = store.agentState.memory!;
+    const { action, goalId, title, scopeNotes } = req.body as {
+      action?: 'set' | 'park' | 'activate' | 'complete' | 'delete';
+      goalId?: string;
+      title?: string;
+      scopeNotes?: string;
+    };
+
+    try {
+      if (action === 'set' || action === 'park') {
+        if (!title?.trim()) {
+          res.status(400).json({ error: 'Goal title is required.' });
+          return;
+        }
+        const resGoal = setOrSwitchGoal(
+          memory,
+          title,
+          scopeNotes,
+          action === 'park' ? 'park' : 'activate'
+        );
+        store.agentState.memory = resGoal.nextMemory;
+      } else if (
+        goalId &&
+        (action === 'activate' || action === 'complete' || action === 'delete')
+      ) {
+        store.agentState.memory = updateGoalStatus(memory, goalId, action);
+      } else {
+        res.status(400).json({ error: 'Invalid goal action.' });
+        return;
+      }
+
+      saveStore(store);
+      res.json({ store });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to update goal',
+      });
+    }
+  });
+
+  app.post('/api/agent/memory/fact', (req, res) => {
+    store = normalizeStore(store);
+    const memory = store.agentState.memory!;
+    const { action, factId, content, category } = req.body as {
+      action?: 'add' | 'delete';
+      factId?: string;
+      content?: string;
+      category?: MemoryFact['category'];
+    };
+
+    try {
+      if (action === 'delete') {
+        if (!factId) {
+          res.status(400).json({ error: 'factId is required.' });
+          return;
+        }
+        store.agentState.memory = removePinnedFact(memory, factId);
+      } else {
+        if (!content?.trim()) {
+          res.status(400).json({ error: 'Memory fact text is required.' });
+          return;
+        }
+        const validCategories: MemoryFact['category'][] = [
+          'rule',
+          'preference',
+          'decision',
+          'context',
+        ];
+        const safeCategory = validCategories.includes(
+          category as MemoryFact['category']
+        )
+          ? (category as MemoryFact['category'])
+          : 'context';
+        store.agentState.memory = upsertPinnedFact(
+          memory,
+          content,
+          safeCategory
+        ).nextMemory;
+      }
+      saveStore(store);
+      res.json({ store });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to update memory fact',
+      });
+    }
+  });
+
+  app.post('/api/agent/memory/settings', (req, res) => {
+    store = normalizeStore(store);
+    const memory = store.agentState.memory!;
+    const { focusStrictness, contextWindowLimit, clearHistory } = req.body as {
+      focusStrictness?: 'strict' | 'balanced';
+      contextWindowLimit?: number;
+      clearHistory?: boolean;
+    };
+
+    if (focusStrictness === 'strict' || focusStrictness === 'balanced') {
+      memory.focusStrictness = focusStrictness;
+    }
+    if (contextWindowLimit !== undefined) {
+      memory.contextWindowLimit = clampContextWindowLimit(contextWindowLimit);
+    }
+    if (clearHistory) {
+      memory.episodicTurns = [];
+      memory.rollingSummary = '';
+      memory.lastCompactedAt = null;
+    }
+    saveStore(store);
+    res.json({ store });
+  });
+
   // Central AI Agent Command Execution Console (Urdu & English)
   app.post('/api/agent/command', async (req, res) => {
     store = normalizeStore(store);
@@ -1557,10 +3235,151 @@ Return concise, crisp fields.`;
       /[\u0600-\u06FF]/.test(command) || language === 'ur';
 
     try {
+      const memIntent = detectMemoryIntent(command);
+      if (memIntent.type !== 'none') {
+        const currentMem = store.agentState.memory!;
+        let reply = '';
+        let executedActions: string[] = [];
+
+        if (memIntent.type === 'inspect_memory') {
+          reply = formatMemoryStatusReply(
+            currentMem,
+            isUrduInput ? 'ur' : 'en'
+          );
+          executedActions = [
+            `Checked Agent Memory (${currentMem.episodicTurns.length} turns, ${currentMem.pinnedFacts.length} facts)`,
+          ];
+        } else if (memIntent.type === 'remember_fact') {
+          const resFact = upsertPinnedFact(
+            currentMem,
+            memIntent.content,
+            'rule'
+          );
+          store.agentState.memory = resFact.nextMemory;
+          reply = isUrduInput
+            ? `ٹھیک ہے، میں نے یہ اہم نکتہ مستقل میموری میں محفوظ کر لیا ہے: "${resFact.fact.content}"۔`
+            : `Saved to long-term pinned memory: "${resFact.fact.content}".`;
+          executedActions = [`Pinned long-term memory fact`];
+        } else if (memIntent.type === 'set_goal') {
+          const resGoal = setOrSwitchGoal(
+            currentMem,
+            memIntent.title,
+            undefined,
+            'activate'
+          );
+          store.agentState.memory = resGoal.nextMemory;
+          reply = isUrduInput
+            ? `فوکس لاک سیٹ کر دیا گیا ہے: "${resGoal.goal.title}"۔ اب میں دیگر مقاصد کو گڈ مڈ کیے بغیر اسی پر توجہ رکھوں گا۔`
+            : `Locked primary focus goal: "${resGoal.goal.title}". Previous goals are safely parked without mixing.`;
+          executedActions = [`Locked primary goal: ${resGoal.goal.title}`];
+        } else if (memIntent.type === 'clear_goal') {
+          const activeGoal = getActiveGoal(currentMem);
+          if (activeGoal) {
+            store.agentState.memory = updateGoalStatus(
+              currentMem,
+              activeGoal.id,
+              'complete'
+            );
+            reply = isUrduInput
+              ? `مقصد "${activeGoal.title}" مکمل کر دیا گیا اور فوکس صاف کر دیا گیا ہے۔`
+              : `Completed goal "${activeGoal.title}" and cleared active focus lock.`;
+            executedActions = [`Completed goal: ${activeGoal.title}`];
+          } else {
+            reply = isUrduInput
+              ? 'اس وقت کوئی فعال مقصد لاک نہیں ہے۔'
+              : 'There is no active locked goal right now.';
+            executedActions = ['Checked active goal'];
+          }
+        }
+
+        const logEntry: AgentCommandLog = {
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply,
+          executedActions,
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        };
+        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
+          id: logEntry.id,
+          command: logEntry.command,
+          reply: logEntry.reply,
+          language: logEntry.language,
+          actions: executedActions,
+          timestamp: logEntry.timestamp,
+        });
+        store.agentState.commandLogs.unshift(logEntry);
+        saveStore(store);
+        res.json({ store, log: logEntry });
+        return;
+      }
+
+      if (isUiEvolutionCommand(command)) {
+        const evolvedUi = await evolveUiDesign(store, command.trim());
+        const logEntry: AgentCommandLog = {
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply: isUrduInput
+            ? `${evolvedUi.rationaleUr} فرنٹ اینڈ اور بیک اینڈ دونوں پر نئی تبدیلی لائیو لاگو کر دی گئی ہے۔`
+            : `${evolvedUi.rationaleEn} Updated backend & frontend layout files and applied live.`,
+          executedActions: [
+            `UI Evolution applied: ${evolvedUi.consoleStyle} · ${evolvedUi.consoleEaseMode}`,
+            'Updated backend policy: server_extensions/ui_evolution_policy.ts',
+            'Updated frontend layout config: src/agent_extensions/ui_evolution_config.ts',
+          ],
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        };
+        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
+          id: logEntry.id,
+          command: logEntry.command,
+          reply: logEntry.reply,
+          language: logEntry.language,
+          actions: logEntry.executedActions,
+          timestamp: logEntry.timestamp,
+        });
+        store.agentState.commandLogs.unshift(logEntry);
+        saveStore(store);
+        res.json({ store, log: logEntry, uiConfig: evolvedUi });
+        return;
+      }
+
       const isDirectSelfUpgrade =
         /خود کو اپ\s?گریڈ|اپ\s?گریڈ کرو|upgrade yourself|self[- ]?upgrade/i.test(
           command
         );
+
+      if (isListLinkedAppsQuery(command)) {
+        const reply = formatLinkedAppsSummary(
+          store.linkedApps,
+          isUrduInput ? 'ur' : 'en'
+        );
+        const logEntry: AgentCommandLog = {
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply,
+          executedActions: [
+            `Checked Linked Apps registry (${store.linkedApps.length} linked)`,
+          ],
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        };
+        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
+          id: logEntry.id,
+          command: logEntry.command,
+          reply: logEntry.reply,
+          language: logEntry.language,
+          actions: logEntry.executedActions,
+          timestamp: logEntry.timestamp,
+        });
+        store.agentState.commandLogs.unshift(logEntry);
+        saveStore(store);
+        res.json({ store, log: logEntry });
+        return;
+      }
 
       if (isDirectSelfUpgrade) {
         const evolved = await evolveFullStackUpgrade(store, command.trim());
@@ -1579,6 +3398,14 @@ Return concise, crisp fields.`;
           timestamp: new Date().toISOString(),
           status: 'success',
         };
+        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
+          id: logEntry.id,
+          command: logEntry.command,
+          reply: logEntry.reply,
+          language: logEntry.language,
+          actions: logEntry.executedActions,
+          timestamp: logEntry.timestamp,
+        });
         store.agentState.commandLogs.unshift(logEntry);
         saveStore(store);
         res.json({ store, log: logEntry, upgrade: evolved });
@@ -1600,7 +3427,12 @@ Return concise, crisp fields.`;
         .map((s) => `- [Skill: ${s.name}] ${s.systemPromptRule}`)
         .join('\n');
 
+      const { memorySystemBlock, conversationHistory } =
+        buildFocusedPromptContext(store.agentState.memory!);
+
       const systemContext = `You are CricAgent Studio v${store.agentState.version}, a self-upgrading & self-developing bilingual (Urdu & English) Cricket AI Agent operating a real live scoring, TV broadcasting, player statistics, and cricket app benchmarking platform.
+
+${memorySystemBlock}
 
 Active Upgrade Rules:
 ${activeRules || 'None'}
@@ -1611,24 +3443,42 @@ ${activeSkillRules || 'None'}
 Current Match: ${activeMatch ? `${activeMatch.title} (${activeMatch.format}), ${activeInn?.battingTeam} ${activeInn?.runs}/${activeInn?.wickets} (${formatOvers(activeInn?.legalBalls ?? 0)} ov) vs ${activeInn?.bowlingTeam}` : 'None'}
 Top Players in DB: ${store.players.slice(0, 8).map((p) => `${p.name} (${p.runs} runs, ${p.wickets} wkts)`).join(', ')}
 Benchmarked Apps: ${store.benchmarks.map((b) => b.appName).join(', ')}
+Linked Apps (${store.linkedApps.length}): ${store.linkedApps.length > 0 ? store.linkedApps.map((a) => `${a.name} [${a.connectionType}${a.sourceUrl ? `: ${a.sourceUrl}` : ''}]`).join(', ') : 'None yet'}
+Connected Repositories (${store.connectedRepos.length}): ${store.connectedRepos.length > 0 ? store.connectedRepos.map((r) => `${r.name} (${r.filesCount} files, ${r.functions.length} functions: ${r.functions.slice(0, 6).map((f) => f.name).join(', ')})`).join(' | ') : 'None yet'}
 
 Respond in ${isUrduInput ? 'Urdu (with clear cricket terms)' : 'English'} matching the user's command.
+CRITICAL MEMORY & FOCUS RULES:
+- Use the multi-turn conversation history and pinned memory facts above so you NEVER forget prior context or repeat already-resolved confusion.
+- Stay strictly focused on the PRIMARY LOCKED GOAL (if set) and the user's immediate request. NEVER mix parked goals or unrelated side tasks into actions or replies.
+- NEVER claim you changed frontend or backend files/UI unless you emit EVOLVE_UI or SELF_UPGRADE or UPDATE_REPO in actions.
 Also return concrete executable "actions" that mutate the live app whenever the user asks to:
 1) score runs/wicket ("SCORE_BALL" with runs, extraType, isWicket)
 2) update broadcast ticker/sponsor/theme ("UPDATE_BROADCAST" with tickerText, sponsorText, theme)
 3) create a match ("CREATE_MATCH" with teamA, teamB, venue, format)
 4) benchmark/review a cricket app ("BENCHMARK_APP" with appName, category, liveScoringScore, broadcastScore, analyticsScore, statsAutomationScore, verdictEn, verdictUr)
-5) upgrade yourself or add a new full-stack backend+frontend capability ("SELF_UPGRADE" with upgradeTitle, upgradeTitleUr, upgradeSummary, upgradeSummaryUr, widgetType, promptRule) — ALWAYS pick SELF_UPGRADE when user says "خود کو اپ گریڈ کرو" or "upgrade yourself"
-6) boost/update a player's career stat note or add a player ("ADD_PLAYER" with playerName, playerTeam, playerRole)
-7) scan, debug, or auto-fix errors in the app ("SCAN_AND_AUTOFIX" with errorMessage)
-8) develop & register a new reusable skill ("DEVELOP_SKILL" with skillName, skillNameUr, skillCategory, skillDescription, skillDescriptionUr, skillPromptRule)
-Keep "reply" concise (1-2 crisp sentences, under 40 words) and keep all string fields short; NEVER write source code or markdown inside JSON fields (the TypeScript compiler pipeline generates the code files separately). If the command is informational/analytical, return actions: [] and give a sharp, helpful cricket answer.`;
+5) upgrade yourself or add a new full-stack cricket tool ("SELF_UPGRADE" with upgradeTitle, upgradeTitleUr, upgradeSummary, upgradeSummaryUr, widgetType, promptRule)
+6) redesign/simplify/modernize the Command Console or UI ("EVOLVE_UI")
+7) boost/update a player's career stat note or add a player ("ADD_PLAYER" with playerName, playerTeam, playerRole)
+8) scan, debug, or auto-fix errors in the app ("SCAN_AND_AUTOFIX" with errorMessage)
+9) develop & register a new reusable skill ("DEVELOP_SKILL" with skillName, skillNameUr, skillCategory, skillDescription, skillDescriptionUr, skillPromptRule)
+10) link & understand an external app URL ("LINK_APP" with sourceUrl, appName)
+11) lock or switch primary focus goal ("SET_GOAL" with goalTitle, goalScope)
+12) save a permanent fact or rule to memory ("REMEMBER_FACT" with factContent, factCategory)
+13) complete/clear current focus goal ("COMPLETE_GOAL")
+14) connect a GitHub repository URL ("CONNECT_REPO" with repoUrl, repoName)
+15) list/read functions from a connected repository ("READ_REPO_FUNCTIONS" with repoName)
+16) run goal-based comparative review on a connected repository ("COMPARE_REPO" with repoName, goal)
+17) add/write a goal-based code update to a connected repository ("UPDATE_REPO" with repoName, goal, targetFilePath)
+Keep "reply" concise (1-2 crisp sentences, under 45 words) and keep all string fields short; NEVER write source code or markdown inside JSON fields (the TypeScript compiler pipeline generates the code files separately). If the command is informational/analytical, return actions: [] and give a sharp, focused cricket answer using your memory.`;
 
       const parsed = await generateJsonWithFallback<{
         reply: string;
         actions: Array<Record<string, unknown>>;
       }>(ai, {
-        contents: command.trim(),
+        contents: [
+          ...conversationHistory,
+          { role: 'user', parts: [{ text: command.trim() }] },
+        ],
         config: {
           systemInstruction: systemContext,
           maxOutputTokens: 4096,
@@ -1677,6 +3527,15 @@ Keep "reply" concise (1-2 crisp sentences, under 40 words) and keep all string f
                     skillDescription: { type: Type.STRING },
                     skillDescriptionUr: { type: Type.STRING },
                     skillPromptRule: { type: Type.STRING },
+                    sourceUrl: { type: Type.STRING },
+                    goalTitle: { type: Type.STRING },
+                    goalScope: { type: Type.STRING },
+                    factContent: { type: Type.STRING },
+                    factCategory: { type: Type.STRING },
+                    repoUrl: { type: Type.STRING },
+                    repoName: { type: Type.STRING },
+                    goal: { type: Type.STRING },
+                    targetFilePath: { type: Type.STRING },
                   },
                   required: ['type'],
                 },
@@ -1858,6 +3717,20 @@ Keep "reply" concise (1-2 crisp sentences, under 40 words) and keep all string f
           executedDescriptions.push(
             `Full-Stack Self-Upgrade v${evolved.version}: Backend ${evolved.evolution?.endpoint} + Frontend ${evolved.evolution?.frontendFile}`
           );
+        } else if (type === 'EVOLVE_UI') {
+          const evolvedUi = await evolveUiDesign(store, command.trim());
+          executedDescriptions.push(
+            `UI Evolution applied: ${evolvedUi.consoleStyle} (${evolvedUi.consoleEaseMode})`
+          );
+        } else if (type === 'LINK_APP' && typeof act.sourceUrl === 'string') {
+          const linked = await linkAndUnderstandExternalApp(store, {
+            name: typeof act.appName === 'string' ? act.appName : undefined,
+            connectionType: 'url',
+            sourceUrl: act.sourceUrl,
+          });
+          executedDescriptions.push(
+            `Linked external app: ${linked.name} (${linked.connectionType})`
+          );
         } else if (type === 'ADD_PLAYER' && typeof act.playerName === 'string') {
           const created: PlayerProfile = {
             id: `p_${Date.now()}`,
@@ -1958,6 +3831,119 @@ Keep "reply" concise (1-2 crisp sentences, under 40 words) and keep all string f
           store.agentState.version = nextVer;
           store.agentState.capabilities.push(`Skill: ${createdSkill.name}`);
           executedDescriptions.push(`Self-developed skill: ${createdSkill.name}`);
+        } else if (type === 'SET_GOAL' && typeof act.goalTitle === 'string') {
+          const resGoal = setOrSwitchGoal(
+            store.agentState.memory!,
+            act.goalTitle,
+            typeof act.goalScope === 'string' ? act.goalScope : undefined,
+            'activate'
+          );
+          store.agentState.memory = resGoal.nextMemory;
+          executedDescriptions.push(`Locked focus goal: ${resGoal.goal.title}`);
+        } else if (type === 'REMEMBER_FACT' && typeof act.factContent === 'string') {
+          const validCats: MemoryFact['category'][] = [
+            'rule',
+            'preference',
+            'decision',
+            'context',
+          ];
+          const cat = validCats.includes(act.factCategory as MemoryFact['category'])
+            ? (act.factCategory as MemoryFact['category'])
+            : 'context';
+          const resFact = upsertPinnedFact(
+            store.agentState.memory!,
+            act.factContent,
+            cat
+          );
+          store.agentState.memory = resFact.nextMemory;
+          executedDescriptions.push(`Pinned memory fact (${cat})`);
+        } else if (type === 'COMPLETE_GOAL') {
+          const activeGoal = getActiveGoal(store.agentState.memory!);
+          if (activeGoal) {
+            store.agentState.memory = updateGoalStatus(
+              store.agentState.memory!,
+              activeGoal.id,
+              'complete'
+            );
+            executedDescriptions.push(`Completed goal: ${activeGoal.title}`);
+          }
+        } else if (type === 'CONNECT_REPO' && typeof act.repoUrl === 'string') {
+          const repoId = sanitizeRepoId(
+            `repo_${Date.now()}_${typeof act.repoName === 'string' ? act.repoName : 'gh'}`
+          );
+          const synced = await fetchGitHubRepoToWorkspace(repoId, act.repoUrl);
+          const connected: ConnectedRepo = {
+            id: repoId,
+            name:
+              typeof act.repoName === 'string' && act.repoName
+                ? act.repoName
+                : `${synced.owner}/${synced.repoName}`,
+            sourceType: 'github',
+            repoUrl: synced.normalizedUrl,
+            owner: synced.owner,
+            repoName: synced.repoName,
+            branch: synced.branch,
+            filesCount: synced.filePaths.length,
+            filePaths: synced.filePaths,
+            functions: synced.functions,
+            updates: [],
+            lastSyncedAt: new Date().toISOString(),
+          };
+          store.connectedRepos = [connected, ...store.connectedRepos];
+          executedDescriptions.push(
+            `Connected repo ${connected.name} (${connected.functions.length} functions parsed)`
+          );
+        } else if (type === 'READ_REPO_FUNCTIONS') {
+          const targetRepo =
+            (typeof act.repoName === 'string' &&
+              store.connectedRepos.find((r) =>
+                r.name.toLowerCase().includes(act.repoName!.toString().toLowerCase())
+              )) ||
+            store.connectedRepos[0];
+          if (targetRepo) {
+            parsed.reply = formatRepoFunctionsSummary(
+              targetRepo,
+              isUrduInput ? 'ur' : 'en'
+            );
+            executedDescriptions.push(
+              `Read ${targetRepo.functions.length} functions from ${targetRepo.name}`
+            );
+          }
+        } else if (type === 'COMPARE_REPO' || type === 'UPDATE_REPO') {
+          const targetRepo =
+            (typeof act.repoName === 'string' &&
+              store.connectedRepos.find((r) =>
+                r.name.toLowerCase().includes(act.repoName!.toString().toLowerCase())
+              )) ||
+            store.connectedRepos[0];
+          if (targetRepo) {
+            const taskGoal =
+              typeof act.goal === 'string' && act.goal.trim()
+                ? act.goal.trim()
+                : command.trim();
+            const taskRes = await runRepoGoalTask(
+              store,
+              targetRepo,
+              type === 'UPDATE_REPO' ? 'update' : 'compare',
+              taskGoal,
+              typeof act.targetFilePath === 'string' ? act.targetFilePath : undefined
+            );
+            if (type === 'UPDATE_REPO' && taskRes.updateRecord) {
+              parsed.reply = isUrduInput
+                ? taskRes.updateRecord.summaryUr
+                : taskRes.updateRecord.summaryEn;
+              executedDescriptions.push(
+                `Updated repo file ${taskRes.updateRecord.filePath} in ${targetRepo.name}`
+              );
+            } else if (taskRes.comparison) {
+              parsed.reply = isUrduInput
+                ? taskRes.comparison.summaryUr
+                : taskRes.comparison.summaryEn;
+              executedDescriptions.push(
+                `Completed comparative review of ${targetRepo.name}`
+              );
+            }
+          }
         }
       }
 
@@ -1974,6 +3960,14 @@ Keep "reply" concise (1-2 crisp sentences, under 40 words) and keep all string f
         status: 'success',
       };
 
+      store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
+        id: logEntry.id,
+        command: logEntry.command,
+        reply: logEntry.reply,
+        language: logEntry.language,
+        actions: logEntry.executedActions,
+        timestamp: logEntry.timestamp,
+      });
       store.agentState.commandLogs.unshift(logEntry);
       saveStore(store);
       res.json({ store, log: logEntry });
