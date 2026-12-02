@@ -12,10 +12,21 @@ import type {
   AgentTraceStep,
   AppStore,
   BroadcastConfig,
+  ClonedSubApp,
   LanguageMode,
   PlayerProfile,
+  SubAppSourceKind,
 } from './types/cricket';
 import type { ScoreBallInput } from './utils/cricketEngine';
+import type { SubAppMutationInput } from './utils/subAppEngine';
+import {
+  markAppUnlinkedInStorage,
+  markRepoDisconnectedInStorage,
+  markSubAppDeletedInStorage,
+  mergeConnectionsOnHydrate,
+  saveUploadedRepoSnapshot,
+  syncPersistedFromStore,
+} from './utils/connectionPersistence';
 import { parseSseChunks } from './utils/streamTraceHelpers';
 
 export default function App() {
@@ -33,11 +44,40 @@ export default function App() {
 
   const fetchStore = async () => {
     try {
-      const res = await fetch('/api/state');
+      const res = await fetch('/api/state', { cache: 'no-store' });
       if (!res.ok) throw new Error('Failed to load CricAgent store');
       const data = (await res.json()) as AppStore;
-      setStore(data);
+      const hydrated = mergeConnectionsOnHydrate(data);
+      setStore(hydrated.mergedStore);
+      syncPersistedFromStore(hydrated.mergedStore);
       setLoadError(null);
+
+      if (hydrated.needsServerRestore) {
+        try {
+          const restoreRes = await fetch('/api/connections/restore', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            cache: 'no-store',
+            body: JSON.stringify({
+              linkedApps: hydrated.appsToRestore,
+              connectedRepos: hydrated.reposToRestore,
+              clonedSubApps: hydrated.subAppsToRestore,
+              uploadedRepoFiles: hydrated.uploadedRepoFiles,
+            }),
+          });
+          if (restoreRes.ok) {
+            const restoredPayload = (await restoreRes.json()) as {
+              store?: AppStore;
+            };
+            if (restoredPayload.store) {
+              setStore(restoredPayload.store);
+              syncPersistedFromStore(restoredPayload.store);
+            }
+          }
+        } catch {
+          // Keep optimistic hydrated connections visible even if restore request retries later
+        }
+      }
     } catch (err) {
       setLoadError(
         err instanceof Error ? err.message : 'Unable to reach server'
@@ -143,11 +183,41 @@ export default function App() {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
       body: JSON.stringify(body),
     });
     const data = (await res.json()) as Record<string, unknown>;
+    if (res.ok) {
+      if (url === '/api/apps/unlink' && typeof body.appId === 'string') {
+        markAppUnlinkedInStorage(body.appId);
+      } else if (
+        url === '/api/repos/disconnect' &&
+        typeof body.repoId === 'string'
+      ) {
+        markRepoDisconnectedInStorage(body.repoId);
+      } else if (
+        url === '/api/subapps/delete' &&
+        typeof body.subAppId === 'string'
+      ) {
+        markSubAppDeletedInStorage(body.subAppId);
+      } else if (
+        url === '/api/repos/connect' &&
+        body.sourceType === 'uploaded_files' &&
+        Array.isArray(body.files) &&
+        data.repo &&
+        typeof (data.repo as { id?: unknown }).id === 'string'
+      ) {
+        saveUploadedRepoSnapshot(
+          (data.repo as { id: string }).id,
+          body.files as Array<{ path: string; content: string }>
+        );
+      }
+    }
     if (data.store) {
       setStore(data.store as AppStore);
+      if (res.ok) {
+        syncPersistedFromStore(data.store as AppStore);
+      }
     }
     if (!res.ok) {
       const errMsg =
@@ -235,6 +305,7 @@ export default function App() {
           };
           if (payload.store) {
             setStore(payload.store);
+            syncPersistedFromStore(payload.store);
           }
           completedLog = payload.log;
         } else if (
@@ -249,6 +320,7 @@ export default function App() {
           };
           if (errPayload.store) {
             setStore(errPayload.store);
+            syncPersistedFromStore(errPayload.store);
           }
           streamError = errPayload.error || 'Command execution failed';
         }
@@ -311,6 +383,7 @@ export default function App() {
             activeMatch={activeMatch}
             linkedApps={store.linkedApps ?? []}
             connectedRepos={store.connectedRepos ?? []}
+            clonedSubApps={store.clonedSubApps ?? []}
             language={language}
             onExecuteCommand={executeCommandStream}
             onInstallOrToggleUpgrade={(action, upgradeId) =>
@@ -437,6 +510,7 @@ export default function App() {
             benchmarks={store.benchmarks}
             linkedApps={store.linkedApps ?? []}
             connectedRepos={store.connectedRepos ?? []}
+            clonedSubApps={store.clonedSubApps ?? []}
             language={language}
             onAnalyzeApp={(appName) =>
               postAndUpdate('/api/agent/benchmark', { appName })
@@ -448,12 +522,43 @@ export default function App() {
             onUnlinkApp={(appId) =>
               postAndUpdate('/api/apps/unlink', { appId })
             }
+            onUpdateAppMemoryNote={(payload) =>
+              postAndUpdate('/api/apps/memory/note', payload)
+            }
             onConnectRepo={(payload) => postAndUpdate('/api/repos/connect', payload)}
             onSyncRepo={(repoId) => postAndUpdate('/api/repos/sync', { repoId })}
             onDisconnectRepo={(repoId) =>
               postAndUpdate('/api/repos/disconnect', { repoId })
             }
+            onUpdateRepoMemoryNote={(payload) =>
+              postAndUpdate('/api/repos/memory/note', payload)
+            }
             onRunRepoTask={(payload) => postAndUpdate('/api/repos/task', payload)}
+            onCloneSubApp={async (payload: {
+              sourceKind: SubAppSourceKind;
+              sourceId?: string;
+              customName?: string;
+              customPrompt?: string;
+            }) => {
+              const res = await postAndUpdateJson('/api/subapps/clone', payload);
+              return res.subApp as ClonedSubApp | undefined;
+            }}
+            onRunSubAppAction={async (payload: {
+              subAppId: string;
+              mutation?: SubAppMutationInput;
+              actionKind?: string;
+            }) => {
+              const res = await postAndUpdateJson('/api/subapps/action', payload);
+              return {
+                messageEn:
+                  typeof res.messageEn === 'string' ? res.messageEn : undefined,
+                messageUr:
+                  typeof res.messageUr === 'string' ? res.messageUr : undefined,
+              };
+            }}
+            onDeleteSubApp={(subAppId) =>
+              postAndUpdate('/api/subapps/delete', { subAppId })
+            }
             onSendGapToUpgrade={async (instruction) => {
               await postAndUpdate('/api/agent/upgrade', {
                 action: 'synthesize',

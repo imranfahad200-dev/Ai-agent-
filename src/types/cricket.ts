@@ -359,6 +359,23 @@ export interface UiEvolutionConfig {
 
 export type LinkedAppType = 'url' | 'screenshot' | 'api_feed';
 
+export interface AppFunctionRecord {
+  id: string;
+  name: string;
+  category: string;
+  purposeEn: string;
+  purposeUr: string;
+  locationOrEndpoint?: string;
+}
+
+export interface AppWorkingRelation {
+  source: string;
+  relation: string;
+  target: string;
+  descriptionEn: string;
+  descriptionUr: string;
+}
+
 export interface LinkedApp {
   id: string;
   name: string;
@@ -366,9 +383,15 @@ export interface LinkedApp {
   sourceUrl?: string;
   category: string;
   status: 'linked' | 'sync_error';
+  isolatedNamespace?: string;
   understoodSummaryEn: string;
   understoodSummaryUr: string;
+  architectureNotesEn?: string;
+  architectureNotesUr?: string;
   detectedFeatures: string[];
+  appFunctions?: AppFunctionRecord[];
+  workingRelations?: AppWorkingRelation[];
+  memoryNotes?: string[];
   gapsVsUs: string[];
   sampleDataPreview?: string;
   lastSyncedAt: string;
@@ -454,9 +477,14 @@ export interface ConnectedRepo {
   owner?: string;
   repoName?: string;
   branch: string;
+  isolatedNamespace?: string;
   filesCount: number;
   filePaths: string[];
   functions: RepoFunctionInfo[];
+  workingRelations?: AppWorkingRelation[];
+  architectureNotesEn?: string;
+  architectureNotesUr?: string;
+  memoryNotes?: string[];
   lastComparison?: RepoComparisonReport;
   updates: RepoUpdateRecord[];
   lastSyncedAt: string;
@@ -532,6 +560,87 @@ export interface AgentState {
   selfNeedsState?: AgentSelfNeedsState;
 }
 
+export type SubAppSourceKind = 'linked_app' | 'connected_repo' | 'custom_prompt';
+
+export type SubAppScreenLayout = 'overview' | 'records' | 'tools';
+
+export interface SubAppFieldSpec {
+  key: string;
+  labelEn: string;
+  labelUr: string;
+  type: 'text' | 'number' | 'boolean';
+  defaultValue: string | number | boolean;
+}
+
+export interface SubAppRecord {
+  id: string;
+  values: Record<string, string | number | boolean>;
+  createdAt: string;
+}
+
+export interface SubAppCollection {
+  key: string;
+  labelEn: string;
+  labelUr: string;
+  fields: SubAppFieldSpec[];
+  rows: SubAppRecord[];
+}
+
+export interface SubAppMetric {
+  key: string;
+  labelEn: string;
+  labelUr: string;
+  value: number;
+  unit?: string;
+}
+
+export interface SubAppActionSpec {
+  id: string;
+  labelEn: string;
+  labelUr: string;
+  descriptionEn: string;
+  descriptionUr: string;
+  kind: 'compute_formula' | 'increment_metric' | 'sync_source_api';
+  targetMetricKey?: string;
+  delta?: number;
+  formulaExpression?: string;
+  resultUnit?: string;
+  inputFields?: SubAppFieldSpec[];
+  lastOutput?: string;
+}
+
+export interface SubAppScreen {
+  id: string;
+  titleEn: string;
+  titleUr: string;
+  layout: SubAppScreenLayout;
+  summaryEn: string;
+  summaryUr: string;
+}
+
+export interface ClonedSubApp {
+  id: string;
+  name: string;
+  nameUr: string;
+  taglineEn: string;
+  taglineUr: string;
+  sourceKind: SubAppSourceKind;
+  sourceId?: string;
+  sourceName?: string;
+  sourceUrl?: string;
+  isolatedNamespace: string;
+  accentColor: 'emerald' | 'slate' | 'amber' | 'indigo';
+  screens: SubAppScreen[];
+  metrics: SubAppMetric[];
+  collections: SubAppCollection[];
+  actions: SubAppActionSpec[];
+  workingWorkflowSummaryEn: string;
+  workingWorkflowSummaryUr: string;
+  initialSnapshotJson: string;
+  createdAt: string;
+  lastRunAt: string;
+}
+
 export interface AppStore {
   matches: MatchState[];
   activeMatchId: string;
@@ -539,6 +648,7 @@ export interface AppStore {
   benchmarks: BenchmarkApp[];
   linkedApps: LinkedApp[];
   connectedRepos: ConnectedRepo[];
+  clonedSubApps?: ClonedSubApp[];
   agentState: AgentState;
   broadcastConfig: BroadcastConfig;
   standings: TournamentStanding[];

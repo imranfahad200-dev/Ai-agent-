@@ -81,6 +81,27 @@ import {
   parseGroundedResearchText,
 } from './src/utils/selfNeedsEngine';
 import { extractPartialJsonReply } from './src/utils/streamTraceHelpers';
+import {
+  buildIsolatedMultiAppContext,
+  buildIsolatedNamespace,
+  detectAppVaultQuery,
+  ensureConnectedRepoIsolation,
+  ensureLinkedAppIsolation,
+  extractApiFeedAppFunctions,
+  extractRepoWorkingRelations,
+  formatIsolatedAppVaultReply,
+} from './src/utils/appMemoryVault';
+import {
+  applySyncedFeedToSubApp,
+  buildSubAppFromConnectedRepo,
+  buildSubAppFromCustomPrompt,
+  buildSubAppFromLinkedApp,
+  detectSubAppCommandIntent,
+  executeSubAppMutation,
+  formatSubAppsListReply,
+  type ClonedSubAppBlueprint,
+  type SubAppMutationInput,
+} from './src/utils/subAppEngine';
 
 const execFileAsync = promisify(execFile);
 import type {
@@ -89,11 +110,14 @@ import type {
   AgentSkill,
   AgentTraceStep,
   AgentUpgrade,
+  AppFunctionRecord,
   AppStore,
+  AppWorkingRelation,
   BenchmarkApp,
   BroadcastConfig,
   BrowserResearchLog,
   BrowserResearchSource,
+  ClonedSubApp,
   ConnectedRepo,
   ConsoleEaseMode,
   ConsoleThemeStyle,
@@ -107,12 +131,14 @@ import type {
   RepoComparisonReport,
   RepoFunctionInfo,
   RepoUpdateRecord,
+  SubAppSourceKind,
   UiEvolutionConfig,
 } from './src/types/cricket';
 
 const PORT = 3000;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.join(DATA_DIR, 'store.json');
+const STORE_BACKUP_PATH = path.join(DATA_DIR, 'store.backup.json');
 
 function normalizeStore(store: AppStore): AppStore {
   if (!store.agentState.debugState) {
@@ -126,9 +152,16 @@ function normalizeStore(store: AppStore): AppStore {
   }
   if (!Array.isArray(store.linkedApps)) {
     store.linkedApps = [];
+  } else {
+    store.linkedApps = store.linkedApps.map(ensureLinkedAppIsolation);
   }
   if (!Array.isArray(store.connectedRepos)) {
     store.connectedRepos = [];
+  } else {
+    store.connectedRepos = store.connectedRepos.map(ensureConnectedRepoIsolation);
+  }
+  if (!Array.isArray(store.clonedSubApps)) {
+    store.clonedSubApps = [];
   }
   store.agentState.memory = normalizeMemoryState(
     store.agentState.memory,
@@ -159,6 +192,10 @@ function normalizeStore(store: AppStore): AppStore {
   if (!store.agentState.capabilities.includes(needsBrowserCap)) {
     store.agentState.capabilities.push(needsBrowserCap);
   }
+  const clonerCap = 'App Cloner & Dynamic Sub-App Runner';
+  if (!store.agentState.capabilities.includes(clonerCap)) {
+    store.agentState.capabilities.push(clonerCap);
+  }
   store.agentState.selfNeedsState = normalizeSelfNeedsState(
     store.agentState.selfNeedsState,
     store
@@ -166,26 +203,58 @@ function normalizeStore(store: AppStore): AppStore {
   return store;
 }
 
+function writeJsonAtomic(filePath: string, payload: string): void {
+  const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
+  fs.writeFileSync(tmpPath, payload, 'utf8');
+  fs.renameSync(tmpPath, filePath);
+}
+
 function loadStore(): AppStore {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(STORE_PATH)) {
+    if (fs.existsSync(STORE_BACKUP_PATH)) {
+      try {
+        const backupRaw = fs.readFileSync(STORE_BACKUP_PATH, 'utf8');
+        const recovered = normalizeStore(JSON.parse(backupRaw) as AppStore);
+        writeJsonAtomic(STORE_PATH, JSON.stringify(recovered, null, 2));
+        return recovered;
+      } catch {
+        // Fall through to seed
+      }
+    }
     const seed = createSeedStore();
-    fs.writeFileSync(STORE_PATH, JSON.stringify(seed, null, 2), 'utf8');
+    writeJsonAtomic(STORE_PATH, JSON.stringify(seed, null, 2));
     return seed;
   }
   try {
     const raw = fs.readFileSync(STORE_PATH, 'utf8');
     return normalizeStore(JSON.parse(raw) as AppStore);
   } catch {
+    if (fs.existsSync(STORE_BACKUP_PATH)) {
+      try {
+        const backupRaw = fs.readFileSync(STORE_BACKUP_PATH, 'utf8');
+        const recovered = normalizeStore(JSON.parse(backupRaw) as AppStore);
+        writeJsonAtomic(STORE_PATH, JSON.stringify(recovered, null, 2));
+        return recovered;
+      } catch {
+        // Fall through to seed
+      }
+    }
     const seed = createSeedStore();
-    fs.writeFileSync(STORE_PATH, JSON.stringify(seed, null, 2), 'utf8');
+    writeJsonAtomic(STORE_PATH, JSON.stringify(seed, null, 2));
     return seed;
   }
 }
 
 function saveStore(store: AppStore): void {
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
+  const serialized = JSON.stringify(store, null, 2);
+  writeJsonAtomic(STORE_PATH, serialized);
+  try {
+    writeJsonAtomic(STORE_BACKUP_PATH, serialized);
+  } catch {
+    // Non-fatal if backup write fails
+  }
 }
 
 function bumpMinorVersion(version: string): string {
@@ -838,6 +907,15 @@ function syncBroadcastTicker(store: AppStore): void {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '12mb' }));
+  app.use('/api', (_req, res, next) => {
+    res.setHeader(
+      'Cache-Control',
+      'no-store, no-cache, must-revalidate, proxy-revalidate'
+    );
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
 
   let store = loadStore();
 
@@ -1426,6 +1504,11 @@ Last Ball: ${latestBall ? `${latestBall.label} - ${latestBall.batterName} facing
     let samplePreview: string | undefined;
     let rawContextNotes = '';
 
+    let apiExtracted: {
+      appFunctions: AppFunctionRecord[];
+      workingRelations: AppWorkingRelation[];
+    } = { appFunctions: [], workingRelations: [] };
+
     if (params.connectionType === 'url' || params.connectionType === 'api_feed') {
       const check = validateExternalAppUrl(params.sourceUrl ?? '');
       if (!check.ok) {
@@ -1461,12 +1544,22 @@ Last Ball: ${latestBall ? `${latestBall.label} - ${latestBall.batterName} facing
           const rawText = await feedRes.text();
           samplePreview = rawText.slice(0, 1200);
           rawContextNotes = `Live API / JSON Feed Payload Sample from ${safeUrl}:\n${rawText.slice(0, 4000)}`;
+          try {
+            const parsedFeed = JSON.parse(rawText);
+            apiExtracted = extractApiFeedAppFunctions(
+              derivedName || 'API Feed',
+              parsedFeed,
+              safeUrl
+            );
+          } catch {
+            // Non-JSON text payload still inspected via rawContextNotes
+          }
         } finally {
           clearTimeout(timer);
         }
       } else {
         // URL inspection via Gemini URL Context (with Google Search fallback)
-        const urlInspectPrompt = `Inspect and understand the application at ${safeUrl}${derivedName ? ` (${derivedName})` : ''}. Summarize what the app does, its main cricket/scoring/broadcast/stats or product features, and its gaps vs an AI-powered live cricket scoring & broadcasting platform.`;
+        const urlInspectPrompt = `Inspect and understand the application at ${safeUrl}${derivedName ? ` (${derivedName})` : ''}. Summarize what the app does, its main functions/modules/workflows, working relationships between components, and its gaps vs an AI-powered live cricket scoring & broadcasting platform.`;
         try {
           const urlResp = await v1betaAi.models.generateContent({
             model: 'gemini-4-hydrogen',
@@ -1507,7 +1600,7 @@ Last Ball: ${latestBall ? `${latestBall.label} - ${latestBall.batterName} facing
           parts: [
             { inlineData: { mimeType: safeMime, data: cleanImg } },
             {
-              text: `Analyze this application screenshot (${derivedName}). Describe the app's purpose, UI layout, visible features (e.g. live scoring, stats, commentary, broadcast tools), and what gaps exist compared to an AI cricket scoring & broadcasting platform.`,
+              text: `Analyze this application screenshot (${derivedName}). Describe the app's purpose, UI layout, visible functions/actions, working relationships between panels/data, and what gaps exist compared to an AI cricket scoring & broadcasting platform.`,
             },
           ],
         },
@@ -1515,89 +1608,232 @@ Last Ball: ${latestBall ? `${latestBall.label} - ${latestBall.batterName} facing
       rawContextNotes = (visionResp.text ?? '').trim();
     }
 
-    const structured = await generateJsonWithFallback<{
+    let structured: {
       appName?: string;
       category?: string;
       understoodSummaryEn?: string;
       understoodSummaryUr?: string;
+      architectureNotesEn?: string;
+      architectureNotesUr?: string;
       detectedFeatures?: string[];
+      appFunctions?: Array<{
+        name?: string;
+        category?: string;
+        purposeEn?: string;
+        purposeUr?: string;
+        locationOrEndpoint?: string;
+      }>;
+      workingRelations?: Array<{
+        source?: string;
+        relation?: string;
+        target?: string;
+        descriptionEn?: string;
+        descriptionUr?: string;
+      }>;
       gapsVsUs?: string[];
       liveScoringScore?: number;
       broadcastScore?: number;
       analyticsScore?: number;
       statsAutomationScore?: number;
-    }>(ai, {
-      contents: `Structure what our AI Agent just understood about this linked app.
+    } = {};
+
+    try {
+      structured = await generateJsonWithFallback(ai, {
+        contents: `Structure what our AI Agent just understood about this linked app so it can store an isolated permanent knowledge vault for THIS app alone.
 App Name Hint: "${derivedName}"
 Connection Type: "${params.connectionType}"
 Source URL: "${safeUrl ?? 'Uploaded Screenshot'}"
 Inspection Notes:
 ${rawContextNotes || 'No extra inspection notes; infer carefully from app name and type.'}
 
-Return concise JSON with:
+Return concise JSON (keep strings crisp under 20 words each) with:
 - appName (clean product name)
 - category (e.g. "Live Cricket Scorer", "Sports Broadcast", "JSON Score Feed", etc.)
-- understoodSummaryEn (1-2 clear sentences explaining what this app does and how we linked/understood it)
-- understoodSummaryUr (1-2 clear Urdu sentences explaining what this app does and what our agent understood from it)
+- understoodSummaryEn (1-2 concise sentences)
+- understoodSummaryUr (1-2 concise Urdu sentences)
+- architectureNotesEn (1 concise sentence on internal data flow)
+- architectureNotesUr (1 concise Urdu sentence on internal data flow)
 - detectedFeatures (3-5 short strings)
-- gapsVsUs (2-4 short gaps or upgrade opportunities vs CricAgent Studio)
+- appFunctions (3-5 key functions/capabilities: name, category, purposeEn, purposeUr, optional locationOrEndpoint)
+- workingRelations (2-4 component relationships inside THIS app: source, relation, target, descriptionEn, descriptionUr)
+- gapsVsUs (2-3 short gaps vs CricAgent Studio)
 - liveScoringScore, broadcastScore, analyticsScore, statsAutomationScore (integers 40-98).`,
-      config: {
-        maxOutputTokens: 2048,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            appName: { type: Type.STRING },
-            category: { type: Type.STRING },
-            understoodSummaryEn: { type: Type.STRING },
-            understoodSummaryUr: { type: Type.STRING },
-            detectedFeatures: { type: Type.ARRAY, items: { type: Type.STRING } },
-            gapsVsUs: { type: Type.ARRAY, items: { type: Type.STRING } },
-            liveScoringScore: { type: Type.INTEGER },
-            broadcastScore: { type: Type.INTEGER },
-            analyticsScore: { type: Type.INTEGER },
-            statsAutomationScore: { type: Type.INTEGER },
+        config: {
+          maxOutputTokens: 4096,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              appName: { type: Type.STRING },
+              category: { type: Type.STRING },
+              understoodSummaryEn: { type: Type.STRING },
+              understoodSummaryUr: { type: Type.STRING },
+              architectureNotesEn: { type: Type.STRING },
+              architectureNotesUr: { type: Type.STRING },
+              detectedFeatures: { type: Type.ARRAY, items: { type: Type.STRING } },
+              appFunctions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    name: { type: Type.STRING },
+                    category: { type: Type.STRING },
+                    purposeEn: { type: Type.STRING },
+                    purposeUr: { type: Type.STRING },
+                    locationOrEndpoint: { type: Type.STRING },
+                  },
+                  required: ['name', 'category', 'purposeEn', 'purposeUr'],
+                },
+              },
+              workingRelations: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    source: { type: Type.STRING },
+                    relation: { type: Type.STRING },
+                    target: { type: Type.STRING },
+                    descriptionEn: { type: Type.STRING },
+                    descriptionUr: { type: Type.STRING },
+                  },
+                  required: ['source', 'relation', 'target', 'descriptionEn', 'descriptionUr'],
+                },
+              },
+              gapsVsUs: { type: Type.ARRAY, items: { type: Type.STRING } },
+              liveScoringScore: { type: Type.INTEGER },
+              broadcastScore: { type: Type.INTEGER },
+              analyticsScore: { type: Type.INTEGER },
+              statsAutomationScore: { type: Type.INTEGER },
+            },
+            required: [
+              'appName',
+              'category',
+              'understoodSummaryEn',
+              'understoodSummaryUr',
+              'detectedFeatures',
+              'appFunctions',
+              'workingRelations',
+              'gapsVsUs',
+            ],
           },
-          required: [
-            'appName',
-            'category',
-            'understoodSummaryEn',
-            'understoodSummaryUr',
-            'detectedFeatures',
-            'gapsVsUs',
-          ],
         },
-      },
-    });
+      });
+    } catch {
+      structured = {
+        appName: derivedName,
+        category:
+          params.connectionType === 'api_feed'
+            ? 'JSON API Data Feed'
+            : params.connectionType === 'screenshot'
+              ? 'Visual App Screen'
+              : 'External Web App',
+        understoodSummaryEn:
+          apiExtracted.appFunctions.length > 0
+            ? `Linked ${derivedName} API feed (${apiExtracted.appFunctions.length} endpoints/fields mapped cleanly into its own vault).`
+            : `Linked ${derivedName} via ${params.connectionType} and stored its inspected metadata in an isolated vault.`,
+        understoodSummaryUr:
+          apiExtracted.appFunctions.length > 0
+            ? `${derivedName} کی API فیڈ لنک کر کے ${apiExtracted.appFunctions.length} فنکشنز الگ والٹ میں محفوظ کر لیے گئے ہیں۔`
+            : `${derivedName} کو ${params.connectionType} کے ذریعے لنک کر کے الگ میموری والٹ میں محفوظ کر لیا گیا ہے۔`,
+        architectureNotesEn: `${derivedName} operates via its own isolated ${params.connectionType} workflow.`,
+        architectureNotesUr: `${derivedName} کا ڈیٹا فلو اور فنکشنز دوسری ایپس سے مکمل الگ محفوظ ہیں۔`,
+        detectedFeatures:
+          apiExtracted.appFunctions.length > 0
+            ? apiExtracted.appFunctions.slice(0, 5).map((f) => f.purposeEn)
+            : [`Connected via ${params.connectionType}`, 'Isolated knowledge partition'],
+        appFunctions: apiExtracted.appFunctions,
+        workingRelations: apiExtracted.workingRelations,
+        gapsVsUs: ['Missing CricAgent bilingual AI scoring & TV overlay automation'],
+      };
+    }
 
-    const finalName = structured.appName?.trim() || derivedName || 'Linked App';
-    const linkedRecord: LinkedApp = {
-      id: `linked_${Date.now()}`,
+    const finalName =
+      params.name?.trim() || structured.appName?.trim() || derivedName || 'Linked App';
+    const recordId = `linked_${Date.now()}`;
+    const existingIdx = targetStore.linkedApps.findIndex(
+      (a) =>
+        (safeUrl && a.sourceUrl === safeUrl) ||
+        a.name.toLowerCase() === finalName.toLowerCase()
+    );
+    const resolvedId =
+      existingIdx !== -1 ? targetStore.linkedApps[existingIdx].id : recordId;
+    const isolatedNamespace =
+      (existingIdx !== -1 && targetStore.linkedApps[existingIdx].isolatedNamespace) ||
+      buildIsolatedNamespace('app', finalName, resolvedId);
+
+    const structuredFunctions: AppFunctionRecord[] = (structured.appFunctions ?? [])
+      .filter((f) => f && typeof f.name === 'string' && f.name.trim())
+      .slice(0, 10)
+      .map((f, idx) => ({
+        id: `${isolatedNamespace}_fn_${idx + 1}`,
+        name: f.name!.trim().slice(0, 72),
+        category: f.category?.trim().slice(0, 32) || 'core',
+        purposeEn: f.purposeEn?.trim().slice(0, 220) || f.name!.trim(),
+        purposeUr: f.purposeUr?.trim().slice(0, 220) || f.name!.trim(),
+        ...(f.locationOrEndpoint?.trim()
+          ? { locationOrEndpoint: f.locationOrEndpoint.trim().slice(0, 140) }
+          : {}),
+      }));
+
+    const combinedFunctions: AppFunctionRecord[] = [...apiExtracted.appFunctions];
+    for (const sf of structuredFunctions) {
+      if (!combinedFunctions.some((x) => x.name.toLowerCase() === sf.name.toLowerCase())) {
+        combinedFunctions.push(sf);
+      }
+    }
+
+    const structuredRelations: AppWorkingRelation[] = (structured.workingRelations ?? [])
+      .filter((r) => r && r.source?.trim() && r.target?.trim())
+      .slice(0, 8)
+      .map((r) => ({
+        source: r.source!.trim().slice(0, 64),
+        relation: r.relation?.trim().slice(0, 32) || 'interacts_with',
+        target: r.target!.trim().slice(0, 64),
+        descriptionEn:
+          r.descriptionEn?.trim().slice(0, 220) ||
+          `${r.source!.trim()} connects to ${r.target!.trim()}`,
+        descriptionUr:
+          r.descriptionUr?.trim().slice(0, 220) ||
+          `${r.source!.trim()} اور ${r.target!.trim()} آپس میں منسلک ہیں`,
+      }));
+
+    const combinedRelations: AppWorkingRelation[] = [
+      ...apiExtracted.workingRelations,
+      ...structuredRelations,
+    ].slice(0, 12);
+
+    const linkedRecord: LinkedApp = ensureLinkedAppIsolation({
+      id: resolvedId,
       name: finalName,
       connectionType: params.connectionType,
       ...(safeUrl ? { sourceUrl: safeUrl } : {}),
       category: structured.category?.trim() || 'Connected App',
       status: 'linked',
+      isolatedNamespace,
       understoodSummaryEn:
         structured.understoodSummaryEn?.trim() ||
         `Linked ${finalName} via ${params.connectionType}.`,
       understoodSummaryUr:
         structured.understoodSummaryUr?.trim() ||
         `${finalName} کو کامیابی سے لنک کر کے اس کے فیچرز سمجھ لیے گئے ہیں۔`,
+      ...(structured.architectureNotesEn?.trim()
+        ? { architectureNotesEn: structured.architectureNotesEn.trim().slice(0, 400) }
+        : {}),
+      ...(structured.architectureNotesUr?.trim()
+        ? { architectureNotesUr: structured.architectureNotesUr.trim().slice(0, 400) }
+        : {}),
       detectedFeatures: (structured.detectedFeatures ?? []).slice(0, 6),
+      appFunctions: combinedFunctions.slice(0, 12),
+      workingRelations: combinedRelations,
+      memoryNotes:
+        existingIdx !== -1 ? targetStore.linkedApps[existingIdx].memoryNotes ?? [] : [],
       gapsVsUs: (structured.gapsVsUs ?? []).slice(0, 4),
       ...(samplePreview ? { sampleDataPreview: samplePreview } : {}),
       lastSyncedAt: new Date().toISOString(),
-    };
+    });
 
-    const existingIdx = targetStore.linkedApps.findIndex(
-      (a) =>
-        (safeUrl && a.sourceUrl === safeUrl) ||
-        a.name.toLowerCase() === finalName.toLowerCase()
-    );
     if (existingIdx !== -1) {
-      linkedRecord.id = targetStore.linkedApps[existingIdx].id;
       targetStore.linkedApps[existingIdx] = linkedRecord;
     } else {
       targetStore.linkedApps.unshift(linkedRecord);
@@ -1740,6 +1976,42 @@ Return concise JSON with:
     res.json({ store });
   });
 
+  // Pin or remove a permanent isolated memory note inside a single LinkedApp's vault
+  app.post('/api/apps/memory/note', (req, res) => {
+    store = normalizeStore(store);
+    const { appId, action, note, noteIndex } = req.body as {
+      appId?: string;
+      action?: 'add' | 'remove';
+      note?: string;
+      noteIndex?: number;
+    };
+    const appItem = store.linkedApps.find((a) => a.id === appId);
+    if (!appItem) {
+      res.status(404).json({ error: 'Linked app not found.' });
+      return;
+    }
+    const notes = Array.isArray(appItem.memoryNotes)
+      ? [...appItem.memoryNotes]
+      : [];
+    if (action === 'remove') {
+      if (typeof noteIndex === 'number' && noteIndex >= 0 && noteIndex < notes.length) {
+        notes.splice(noteIndex, 1);
+      }
+    } else {
+      const clean = note?.trim().slice(0, 240);
+      if (!clean) {
+        res.status(400).json({ error: 'Memory note text is required.' });
+        return;
+      }
+      if (!notes.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        notes.unshift(clean);
+      }
+    }
+    appItem.memoryNotes = notes.slice(0, 15);
+    saveStore(store);
+    res.json({ store, linkedApp: appItem });
+  });
+
   // --- App Repository Connector (Confined Workspace, Direct Function Reader, Goal Updates & Comparison) ---
   const REPOS_ROOT = path.resolve(DATA_DIR, 'repos');
 
@@ -1771,13 +2043,15 @@ Return concise JSON with:
   function scanRepoWorkspace(repoId: string): {
     filePaths: string[];
     functions: RepoFunctionInfo[];
+    workingRelations: AppWorkingRelation[];
   } {
     const repoDir = resolveRepoDir(repoId);
     if (!fs.existsSync(repoDir)) {
-      return { filePaths: [], functions: [] };
+      return { filePaths: [], functions: [], workingRelations: [] };
     }
     const filePaths: string[] = [];
     const functions: RepoFunctionInfo[] = [];
+    const collectedFiles: Array<{ path: string; content: string }> = [];
 
     const walk = (dir: string) => {
       const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -1791,13 +2065,15 @@ Return concise JSON with:
           if (!isInspectableCodeFile(rel)) continue;
           filePaths.push(rel);
           const content = fs.readFileSync(full, 'utf8');
+          collectedFiles.push({ path: rel, content });
           functions.push(...extractFunctionsFromSource(rel, content));
         }
       }
     };
     walk(repoDir);
     filePaths.sort();
-    return { filePaths, functions };
+    const workingRelations = extractRepoWorkingRelations(collectedFiles, functions);
+    return { filePaths, functions, workingRelations };
   }
 
   async function fetchGitHubRepoToWorkspace(
@@ -1811,6 +2087,7 @@ Return concise JSON with:
     normalizedUrl: string;
     filePaths: string[];
     functions: RepoFunctionInfo[];
+    workingRelations: AppWorkingRelation[];
   }> {
     const parsed = parseGitHubRepoUrl(repoUrl);
     if (!parsed.ok) {
@@ -1908,6 +2185,7 @@ Return concise JSON with:
       normalizedUrl: parsed.normalizedUrl,
       filePaths: scanned.filePaths,
       functions: scanned.functions,
+      workingRelations: scanned.workingRelations,
     };
   }
 
@@ -2102,6 +2380,9 @@ Return JSON with:
     repo.filePaths = rescanned.filePaths;
     repo.filesCount = rescanned.filePaths.length;
     repo.functions = rescanned.functions;
+    repo.workingRelations = rescanned.workingRelations;
+    repo.architectureNotesEn = `${repo.name} (${rescanned.filePaths.length} code files, ${rescanned.functions.length} functions, ${rescanned.workingRelations.length} mapped working relations).`;
+    repo.architectureNotesUr = `${repo.name} ریپوزٹری میں ${rescanned.filePaths.length} فائلیں، ${rescanned.functions.length} فنکشنز اور ${rescanned.workingRelations.length} ورکنگ ریلیشنز محفوظ ہیں۔`;
     repo.lastSyncedAt = new Date().toISOString();
 
     const updateRecord: RepoUpdateRecord = {
@@ -2151,7 +2432,7 @@ Return JSON with:
           branch
         );
         const displayName = name?.trim() || `${synced.owner}/${synced.repoName}`;
-        connected = {
+        connected = ensureConnectedRepoIsolation({
           id: repoId,
           name: displayName,
           sourceType: 'github',
@@ -2159,12 +2440,17 @@ Return JSON with:
           owner: synced.owner,
           repoName: synced.repoName,
           branch: synced.branch,
+          isolatedNamespace: buildIsolatedNamespace('repo', displayName, repoId),
           filesCount: synced.filePaths.length,
           filePaths: synced.filePaths,
           functions: synced.functions,
+          workingRelations: synced.workingRelations,
+          architectureNotesEn: `${displayName} (${synced.filePaths.length} code files, ${synced.functions.length} functions, ${synced.workingRelations.length} mapped working relations).`,
+          architectureNotesUr: `${displayName} ریپوزٹری میں ${synced.filePaths.length} فائلیں، ${synced.functions.length} فنکشنز اور ${synced.workingRelations.length} ورکنگ ریلیشنز محفوظ ہیں۔`,
+          memoryNotes: [],
           updates: [],
           lastSyncedAt: new Date().toISOString(),
-        };
+        });
       } else {
         if (!Array.isArray(files) || files.length === 0) {
           res.status(400).json({ error: 'At least one repository code file is required.' });
@@ -2197,17 +2483,23 @@ Return JSON with:
         }
 
         const scanned = scanRepoWorkspace(repoId);
-        connected = {
+        const localName = name?.trim() || 'Local App Repository';
+        connected = ensureConnectedRepoIsolation({
           id: repoId,
-          name: name?.trim() || 'Local App Repository',
+          name: localName,
           sourceType: 'uploaded_files',
           branch: branch?.trim() || 'main',
+          isolatedNamespace: buildIsolatedNamespace('repo', localName, repoId),
           filesCount: scanned.filePaths.length,
           filePaths: scanned.filePaths,
           functions: scanned.functions,
+          workingRelations: scanned.workingRelations,
+          architectureNotesEn: `${localName} (${scanned.filePaths.length} code files, ${scanned.functions.length} functions, ${scanned.workingRelations.length} mapped working relations).`,
+          architectureNotesUr: `${localName} میں ${scanned.filePaths.length} فائلیں، ${scanned.functions.length} فنکشنز اور ${scanned.workingRelations.length} ورکنگ ریلیشنز محفوظ ہیں۔`,
+          memoryNotes: [],
           updates: [],
           lastSyncedAt: new Date().toISOString(),
-        };
+        });
       }
 
       store.connectedRepos = [connected, ...store.connectedRepos];
@@ -2215,10 +2507,10 @@ Return JSON with:
         id: `log_${Date.now()}`,
         command: `Connect repository: ${connected.name}`,
         language: 'en',
-        reply: `Connected "${connected.name}" (${connected.filesCount} files) and parsed ${connected.functions.length} functions directly.`,
+        reply: `Connected "${connected.name}" (${connected.filesCount} files) into isolated vault ${connected.isolatedNamespace} with ${connected.functions.length} functions & ${connected.workingRelations?.length ?? 0} working relations.`,
         executedActions: [
           `Connected repository: ${connected.name}`,
-          `Parsed ${connected.functions.length} functions across ${connected.filesCount} files`,
+          `Parsed ${connected.functions.length} functions & ${connected.workingRelations?.length ?? 0} working relations`,
         ],
         timestamp: new Date().toISOString(),
         status: 'success',
@@ -2239,7 +2531,41 @@ Return JSON with:
     }
   });
 
-  // Re-sync a connected repository and re-read its functions
+  // Pin or remove a permanent isolated memory note inside a single ConnectedRepo's vault
+  app.post('/api/repos/memory/note', (req, res) => {
+    store = normalizeStore(store);
+    const { repoId, action, note, noteIndex } = req.body as {
+      repoId?: string;
+      action?: 'add' | 'remove';
+      note?: string;
+      noteIndex?: number;
+    };
+    const repo = store.connectedRepos.find((r) => r.id === repoId);
+    if (!repo) {
+      res.status(404).json({ error: 'Connected repository not found.' });
+      return;
+    }
+    const notes = Array.isArray(repo.memoryNotes) ? [...repo.memoryNotes] : [];
+    if (action === 'remove') {
+      if (typeof noteIndex === 'number' && noteIndex >= 0 && noteIndex < notes.length) {
+        notes.splice(noteIndex, 1);
+      }
+    } else {
+      const clean = note?.trim().slice(0, 240);
+      if (!clean) {
+        res.status(400).json({ error: 'Memory note text is required.' });
+        return;
+      }
+      if (!notes.some((n) => n.toLowerCase() === clean.toLowerCase())) {
+        notes.unshift(clean);
+      }
+    }
+    repo.memoryNotes = notes.slice(0, 15);
+    saveStore(store);
+    res.json({ store, repo });
+  });
+
+  // Re-sync a connected repository and re-read its functions & working relations
   app.post('/api/repos/sync', async (req, res) => {
     store = normalizeStore(store);
     try {
@@ -2259,11 +2585,13 @@ Return JSON with:
         repo.filePaths = synced.filePaths;
         repo.filesCount = synced.filePaths.length;
         repo.functions = synced.functions;
+        repo.workingRelations = synced.workingRelations;
       } else {
         const scanned = scanRepoWorkspace(repo.id);
         repo.filePaths = scanned.filePaths;
         repo.filesCount = scanned.filePaths.length;
         repo.functions = scanned.functions;
+        repo.workingRelations = scanned.workingRelations;
       }
       repo.lastSyncedAt = new Date().toISOString();
       saveStore(store);
@@ -2275,8 +2603,26 @@ Return JSON with:
     }
   });
 
+  async function ensureRepoWorkspaceReady(repo: ConnectedRepo): Promise<void> {
+    const existing = scanRepoWorkspace(repo.id);
+    if (existing.filePaths.length > 0) return;
+    if (repo.sourceType === 'github' && repo.repoUrl) {
+      const synced = await fetchGitHubRepoToWorkspace(
+        repo.id,
+        repo.repoUrl,
+        repo.branch
+      );
+      repo.filePaths = synced.filePaths;
+      repo.filesCount = synced.filePaths.length;
+      repo.functions = synced.functions;
+      repo.workingRelations = synced.workingRelations;
+      repo.lastSyncedAt = new Date().toISOString();
+      saveStore(store);
+    }
+  }
+
   // Read exact source code & parsed functions of a file inside a connected repo
-  app.post('/api/repos/file', (req, res) => {
+  app.post('/api/repos/file', async (req, res) => {
     store = normalizeStore(store);
     try {
       const { repoId, filePath } = req.body as {
@@ -2292,6 +2638,7 @@ Return JSON with:
         res.status(400).json({ error: 'filePath is required.' });
         return;
       }
+      await ensureRepoWorkspaceReady(repo);
       const target = resolveRepoFilePath(repo.id, filePath);
       if (!fs.existsSync(target.absPath)) {
         res.status(404).json({ error: 'File not found in connected repository.' });
@@ -2326,6 +2673,7 @@ Return JSON with:
         res.status(400).json({ error: 'Please specify a goal or instruction.' });
         return;
       }
+      await ensureRepoWorkspaceReady(repo);
       const taskMode = mode === 'update' ? 'update' : 'compare';
       const result = await runRepoGoalTask(
         store,
@@ -2388,6 +2736,656 @@ Return JSON with:
     }
     saveStore(store);
     res.json({ store });
+  });
+
+  // Dynamic App Cloner & Sub-App Runner Synthesis Helper & Endpoints
+  async function synthesizeAndStoreClonedSubApp(
+    targetStore: AppStore,
+    params: {
+      sourceKind: SubAppSourceKind;
+      sourceId?: string;
+      customName?: string;
+      customPrompt?: string;
+    }
+  ): Promise<ClonedSubApp> {
+    if (!Array.isArray(targetStore.clonedSubApps)) {
+      targetStore.clonedSubApps = [];
+    }
+
+    const linkedApp =
+      params.sourceKind === 'linked_app'
+        ? targetStore.linkedApps.find((a) => a.id === params.sourceId) ??
+          targetStore.linkedApps[0]
+        : undefined;
+    const connectedRepo =
+      params.sourceKind === 'connected_repo'
+        ? targetStore.connectedRepos.find((r) => r.id === params.sourceId) ??
+          targetStore.connectedRepos[0]
+        : undefined;
+
+    if (params.sourceKind === 'linked_app' && !linkedApp) {
+      throw new Error('Selected linked app was not found.');
+    }
+    if (params.sourceKind === 'connected_repo' && !connectedRepo) {
+      throw new Error('Selected connected repository was not found.');
+    }
+
+    let sourceDescription = '';
+    if (linkedApp) {
+      sourceDescription = [
+        `Linked App Name: ${linkedApp.name}`,
+        `Category: ${linkedApp.category}`,
+        `Summary: ${linkedApp.understoodSummaryEn}`,
+        `Features: ${linkedApp.detectedFeatures.join(', ')}`,
+        `Functions: ${(linkedApp.appFunctions ?? []).map((f) => `${f.name} (${f.purposeEn})`).join('; ')}`,
+        `Relations: ${(linkedApp.workingRelations ?? []).map((r) => `${r.source} -> ${r.target}`).join('; ')}`,
+        linkedApp.memoryNotes?.length
+          ? `Notes: ${linkedApp.memoryNotes.join('; ')}`
+          : '',
+        linkedApp.sampleDataPreview
+          ? `Sample Payload: ${linkedApp.sampleDataPreview.slice(0, 600)}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    } else if (connectedRepo) {
+      sourceDescription = [
+        `Connected Repository: ${connectedRepo.name}`,
+        `Files: ${connectedRepo.filePaths.slice(0, 15).join(', ')}`,
+        `Parsed Functions: ${connectedRepo.functions.slice(0, 20).map((f) => `${f.name}(${f.params}) [${f.filePath}]`).join('; ')}`,
+        `Working Relations: ${(connectedRepo.workingRelations ?? []).map((r) => `${r.source} -> ${r.target}`).join('; ')}`,
+        connectedRepo.memoryNotes?.length
+          ? `Notes: ${connectedRepo.memoryNotes.join('; ')}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    } else {
+      sourceDescription = `Custom App Request: ${params.customPrompt || params.customName || 'Cricket Utility Tracker'}`;
+    }
+
+    let blueprint: ClonedSubAppBlueprint | undefined;
+    if (process.env.GEMINI_API_KEY) {
+      try {
+        const ai = getGeminiClient();
+        blueprint = await generateJsonWithFallback<ClonedSubAppBlueprint>(ai, {
+          contents: `Synthesize a realistic, working multi-screen Sub-App Blueprint inside CricAgent Studio modeled faithfully after the inspected source below.
+${sourceDescription}
+${params.customName ? `Preferred Name: ${params.customName}` : ''}
+
+Return compact JSON (short strings, valid field keys matching formula variables):
+- name, nameUr
+- taglineEn, taglineUr
+- accentColor ("emerald" | "slate" | "amber" | "indigo")
+- workingWorkflowSummaryEn, workingWorkflowSummaryUr
+- metrics: 2-4 numeric KPI objects ({ key, labelEn, labelUr, value, unit? })
+- collections: 1-2 structured data tables ({ key, labelEn, labelUr, fields: 3-4 fields with type "text" | "number" | "boolean", initialRows: 3-4 realistic rows keyed by those field keys })
+- actions: 1-3 interactive tools ({ id, labelEn, labelUr, descriptionEn, descriptionUr, kind: "compute_formula" | "increment_metric", targetMetricKey?, delta?, formulaExpression (safe arithmetic using +, -, *, /, min, max with variable names matching inputFields keys), resultUnit?, inputFields?: [{ key, labelEn, labelUr, type: "number", defaultValue }] })`,
+          config: {
+            maxOutputTokens: 4096,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                name: { type: Type.STRING },
+                nameUr: { type: Type.STRING },
+                taglineEn: { type: Type.STRING },
+                taglineUr: { type: Type.STRING },
+                accentColor: { type: Type.STRING },
+                workingWorkflowSummaryEn: { type: Type.STRING },
+                workingWorkflowSummaryUr: { type: Type.STRING },
+                metrics: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      key: { type: Type.STRING },
+                      labelEn: { type: Type.STRING },
+                      labelUr: { type: Type.STRING },
+                      value: { type: Type.NUMBER },
+                      unit: { type: Type.STRING },
+                    },
+                    required: ['key', 'labelEn', 'labelUr', 'value'],
+                  },
+                },
+                collections: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      key: { type: Type.STRING },
+                      labelEn: { type: Type.STRING },
+                      labelUr: { type: Type.STRING },
+                      fields: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            key: { type: Type.STRING },
+                            labelEn: { type: Type.STRING },
+                            labelUr: { type: Type.STRING },
+                            type: { type: Type.STRING },
+                            defaultValue: { type: Type.STRING },
+                          },
+                          required: ['key', 'labelEn', 'labelUr', 'type'],
+                        },
+                      },
+                      initialRows: {
+                        type: Type.ARRAY,
+                        items: { type: Type.OBJECT },
+                      },
+                    },
+                    required: ['key', 'labelEn', 'labelUr', 'fields'],
+                  },
+                },
+                actions: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      id: { type: Type.STRING },
+                      labelEn: { type: Type.STRING },
+                      labelUr: { type: Type.STRING },
+                      descriptionEn: { type: Type.STRING },
+                      descriptionUr: { type: Type.STRING },
+                      kind: { type: Type.STRING },
+                      targetMetricKey: { type: Type.STRING },
+                      delta: { type: Type.NUMBER },
+                      formulaExpression: { type: Type.STRING },
+                      resultUnit: { type: Type.STRING },
+                      inputFields: {
+                        type: Type.ARRAY,
+                        items: {
+                          type: Type.OBJECT,
+                          properties: {
+                            key: { type: Type.STRING },
+                            labelEn: { type: Type.STRING },
+                            labelUr: { type: Type.STRING },
+                            type: { type: Type.STRING },
+                            defaultValue: { type: Type.NUMBER },
+                          },
+                          required: ['key', 'labelEn', 'labelUr', 'defaultValue'],
+                        },
+                      },
+                    },
+                    required: ['labelEn', 'labelUr', 'kind'],
+                  },
+                },
+              },
+              required: ['name', 'metrics', 'collections', 'actions'],
+            },
+          },
+        });
+      } catch {
+        // Fallback gracefully to deterministic sub-app builder below
+        blueprint = undefined;
+      }
+    }
+
+    let createdSubApp: ClonedSubApp;
+    if (linkedApp) {
+      createdSubApp = buildSubAppFromLinkedApp(linkedApp, blueprint);
+    } else if (connectedRepo) {
+      createdSubApp = buildSubAppFromConnectedRepo(connectedRepo, blueprint);
+    } else {
+      createdSubApp = buildSubAppFromCustomPrompt(
+        params.customPrompt || params.customName || 'Custom Mini App',
+        blueprint
+      );
+    }
+
+    if (params.customName?.trim()) {
+      createdSubApp.name = params.customName.trim().slice(0, 64);
+    }
+
+    targetStore.clonedSubApps.unshift(createdSubApp);
+    if (targetStore.clonedSubApps.length > 20) {
+      targetStore.clonedSubApps = targetStore.clonedSubApps.slice(0, 20);
+    }
+    return createdSubApp;
+  }
+
+  // Clone a Linked App, Connected Repository, or Custom Prompt into a runnable dynamic sub-app
+  app.post('/api/subapps/clone', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { sourceKind, sourceId, customName, customPrompt } = req.body as {
+        sourceKind?: SubAppSourceKind;
+        sourceId?: string;
+        customName?: string;
+        customPrompt?: string;
+      };
+      const resolvedKind: SubAppSourceKind =
+        sourceKind === 'connected_repo' || sourceKind === 'custom_prompt'
+          ? sourceKind
+          : 'linked_app';
+
+      const subApp = await synthesizeAndStoreClonedSubApp(store, {
+        sourceKind: resolvedKind,
+        sourceId,
+        customName,
+        customPrompt,
+      });
+
+      store.agentState.commandLogs.unshift({
+        id: `log_${Date.now()}`,
+        command: `Clone & Run Sub-App (${subApp.sourceName || subApp.name})`,
+        language: 'en',
+        reply: `Cloned "${subApp.name}" into an interactive multi-screen sub-app (${subApp.screens.length} screens, ${subApp.collections[0]?.rows.length ?? 0} initial records, ${subApp.actions.length} tools).`,
+        executedActions: [
+          `Cloned sub-app: ${subApp.name}`,
+          `Isolated runtime namespace: ${subApp.isolatedNamespace}`,
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+
+      saveStore(store);
+      res.json({ store, subApp });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed to clone sub-app',
+      });
+    }
+  });
+
+  // Execute live mutations, formulas, CRUD records, resets, or API sync inside a cloned sub-app
+  app.post('/api/subapps/action', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { subAppId, mutation, actionKind } = req.body as {
+        subAppId?: string;
+        mutation?: SubAppMutationInput;
+        actionKind?: string;
+      };
+
+      const idx = (store.clonedSubApps ?? []).findIndex((s) => s.id === subAppId);
+      if (idx === -1) {
+        res.status(404).json({ error: 'Cloned sub-app not found.' });
+        return;
+      }
+
+      const targetSubApp = store.clonedSubApps![idx];
+      const matchedAction =
+        mutation?.type === 'run_action'
+          ? targetSubApp.actions.find((a) => a.id === mutation.actionId)
+          : undefined;
+
+      if (
+        actionKind === 'sync_source_api' ||
+        matchedAction?.kind === 'sync_source_api'
+      ) {
+        if (!targetSubApp.sourceUrl) {
+          res.status(400).json({
+            error: 'No live API source URL attached to this sub-app.',
+          });
+          return;
+        }
+        const check = validateExternalAppUrl(targetSubApp.sourceUrl);
+        if (!check.ok) {
+          res.status(400).json({ error: check.error });
+          return;
+        }
+        await resolveAndVerifyPublicHost(check.hostname);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+          const feedRes = await fetch(check.normalizedUrl, {
+            method: 'GET',
+            redirect: 'manual',
+            signal: controller.signal,
+            headers: {
+              Accept: 'application/json, text/plain;q=0.9',
+              'User-Agent': 'CricAgent-SubAppRunner/1.0',
+            },
+          });
+          if (feedRes.status >= 300 && feedRes.status < 400) {
+            throw new Error(
+              'Blocked redirect during live sub-app API sync.'
+            );
+          }
+          if (!feedRes.ok) {
+            throw new Error(`Source API returned HTTP ${feedRes.status}`);
+          }
+          const parsedJson = await feedRes.json();
+          const syncedSubApp = applySyncedFeedToSubApp(targetSubApp, parsedJson);
+          store.clonedSubApps![idx] = syncedSubApp;
+          saveStore(store);
+          res.json({
+            store,
+            subApp: syncedSubApp,
+            messageEn: `Synced live records into ${syncedSubApp.name}.`,
+            messageUr: `${syncedSubApp.name} میں لائیو API سے تازہ ڈیٹا سنک کر دیا گیا۔`,
+          });
+          return;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      if (!mutation || typeof mutation !== 'object') {
+        res.status(400).json({ error: 'Valid sub-app mutation is required.' });
+        return;
+      }
+
+      const result = executeSubAppMutation(targetSubApp, mutation);
+      store.clonedSubApps![idx] = result.nextSubApp;
+      saveStore(store);
+      res.json({
+        store,
+        subApp: result.nextSubApp,
+        messageEn: result.outputMessageEn,
+        messageUr: result.outputMessageUr,
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : 'Sub-app execution failed',
+      });
+    }
+  });
+
+  // Delete a cloned sub-app
+  app.post('/api/subapps/delete', (req, res) => {
+    store = normalizeStore(store);
+    const { subAppId } = req.body as { subAppId?: string };
+    const before = (store.clonedSubApps ?? []).length;
+    store.clonedSubApps = (store.clonedSubApps ?? []).filter(
+      (s) => s.id !== subAppId
+    );
+    if (store.clonedSubApps.length === before) {
+      res.status(404).json({ error: 'Cloned sub-app not found.' });
+      return;
+    }
+    saveStore(store);
+    res.json({ store });
+  });
+
+  // Restore durable browser-persisted linkedApps, connectedRepos & clonedSubApps after server restart/cold-start
+  app.post('/api/connections/restore', (req, res) => {
+    store = normalizeStore(store);
+    const { linkedApps, connectedRepos, clonedSubApps, uploadedRepoFiles } = req.body as {
+      linkedApps?: LinkedApp[];
+      connectedRepos?: ConnectedRepo[];
+      clonedSubApps?: ClonedSubApp[];
+      uploadedRepoFiles?: Record<string, Array<{ path: string; content: string }>>;
+    };
+
+    let restoredAppsCount = 0;
+    let restoredReposCount = 0;
+    let restoredSubAppsCount = 0;
+
+    if (Array.isArray(linkedApps)) {
+      for (const appItem of linkedApps.slice(0, 30)) {
+        if (
+          !appItem ||
+          typeof appItem.id !== 'string' ||
+          typeof appItem.name !== 'string' ||
+          !appItem.name.trim()
+        ) {
+          continue;
+        }
+        const safeUrl =
+          typeof appItem.sourceUrl === 'string' && appItem.sourceUrl.trim()
+            ? validateExternalAppUrl(appItem.sourceUrl.trim()).ok
+              ? appItem.sourceUrl.trim()
+              : undefined
+            : undefined;
+        const alreadyExists = store.linkedApps.some(
+          (existing) =>
+            existing.id === appItem.id ||
+            (safeUrl && existing.sourceUrl === safeUrl) ||
+            (existing.name.toLowerCase() === appItem.name.trim().toLowerCase() &&
+              existing.connectionType === appItem.connectionType)
+        );
+        if (alreadyExists) continue;
+
+        const restoredApp: LinkedApp = ensureLinkedAppIsolation({
+          id: appItem.id.slice(0, 80),
+          name: appItem.name.trim().slice(0, 120),
+          connectionType:
+            appItem.connectionType === 'screenshot' ||
+            appItem.connectionType === 'api_feed'
+              ? appItem.connectionType
+              : 'url',
+          ...(safeUrl ? { sourceUrl: safeUrl } : {}),
+          category:
+            typeof appItem.category === 'string' && appItem.category.trim()
+              ? appItem.category.trim().slice(0, 80)
+              : 'Connected App',
+          status: 'linked',
+          ...(typeof appItem.isolatedNamespace === 'string'
+            ? { isolatedNamespace: appItem.isolatedNamespace }
+            : {}),
+          understoodSummaryEn:
+            typeof appItem.understoodSummaryEn === 'string'
+              ? appItem.understoodSummaryEn.slice(0, 600)
+              : `Linked ${appItem.name.trim()}.`,
+          understoodSummaryUr:
+            typeof appItem.understoodSummaryUr === 'string'
+              ? appItem.understoodSummaryUr.slice(0, 600)
+              : `${appItem.name.trim()} لنکڈ ہے۔`,
+          ...(typeof appItem.architectureNotesEn === 'string'
+            ? { architectureNotesEn: appItem.architectureNotesEn.slice(0, 400) }
+            : {}),
+          ...(typeof appItem.architectureNotesUr === 'string'
+            ? { architectureNotesUr: appItem.architectureNotesUr.slice(0, 400) }
+            : {}),
+          detectedFeatures: Array.isArray(appItem.detectedFeatures)
+            ? appItem.detectedFeatures
+                .filter((x): x is string => typeof x === 'string')
+                .slice(0, 8)
+            : [],
+          ...(Array.isArray(appItem.appFunctions)
+            ? { appFunctions: appItem.appFunctions.slice(0, 12) }
+            : {}),
+          ...(Array.isArray(appItem.workingRelations)
+            ? { workingRelations: appItem.workingRelations.slice(0, 12) }
+            : {}),
+          ...(Array.isArray(appItem.memoryNotes)
+            ? {
+                memoryNotes: appItem.memoryNotes
+                  .filter((x): x is string => typeof x === 'string')
+                  .slice(0, 15),
+              }
+            : {}),
+          gapsVsUs: Array.isArray(appItem.gapsVsUs)
+            ? appItem.gapsVsUs
+                .filter((x): x is string => typeof x === 'string')
+                .slice(0, 6)
+            : [],
+          ...(typeof appItem.sampleDataPreview === 'string'
+            ? { sampleDataPreview: appItem.sampleDataPreview.slice(0, 900) }
+            : {}),
+          lastSyncedAt:
+            typeof appItem.lastSyncedAt === 'string'
+              ? appItem.lastSyncedAt
+              : new Date().toISOString(),
+        });
+        store.linkedApps.push(restoredApp);
+        restoredAppsCount += 1;
+      }
+    }
+
+    if (Array.isArray(connectedRepos)) {
+      for (const repoItem of connectedRepos.slice(0, 20)) {
+        if (
+          !repoItem ||
+          typeof repoItem.id !== 'string' ||
+          typeof repoItem.name !== 'string' ||
+          !repoItem.name.trim()
+        ) {
+          continue;
+        }
+        const safeRepoId = sanitizeRepoId(repoItem.id);
+        let safeRepoUrl: string | undefined;
+        if (repoItem.sourceType === 'github' && typeof repoItem.repoUrl === 'string') {
+          const parsedGh = parseGitHubRepoUrl(repoItem.repoUrl);
+          if (!parsedGh.ok) continue;
+          safeRepoUrl = parsedGh.normalizedUrl;
+        }
+
+        const alreadyExists = store.connectedRepos.some(
+          (existing) =>
+            existing.id === safeRepoId ||
+            (safeRepoUrl &&
+              existing.repoUrl?.toLowerCase() === safeRepoUrl.toLowerCase() &&
+              existing.branch === (repoItem.branch || 'main'))
+        );
+        if (alreadyExists) continue;
+
+        const restoredRepo: ConnectedRepo = ensureConnectedRepoIsolation({
+          id: safeRepoId,
+          name: repoItem.name.trim().slice(0, 120),
+          sourceType:
+            repoItem.sourceType === 'uploaded_files' ? 'uploaded_files' : 'github',
+          ...(safeRepoUrl ? { repoUrl: safeRepoUrl } : {}),
+          ...(typeof repoItem.owner === 'string' ? { owner: repoItem.owner } : {}),
+          ...(typeof repoItem.repoName === 'string'
+            ? { repoName: repoItem.repoName }
+            : {}),
+          branch:
+            typeof repoItem.branch === 'string' && repoItem.branch.trim()
+              ? repoItem.branch.trim().slice(0, 80)
+              : 'main',
+          ...(typeof repoItem.isolatedNamespace === 'string'
+            ? { isolatedNamespace: repoItem.isolatedNamespace }
+            : {}),
+          filesCount: Number(repoItem.filesCount ?? 0),
+          filePaths: Array.isArray(repoItem.filePaths)
+            ? repoItem.filePaths
+                .filter((p): p is string => typeof p === 'string')
+                .slice(0, 60)
+            : [],
+          functions: Array.isArray(repoItem.functions)
+            ? repoItem.functions.slice(0, 200)
+            : [],
+          ...(Array.isArray(repoItem.workingRelations)
+            ? { workingRelations: repoItem.workingRelations.slice(0, 28) }
+            : {}),
+          ...(typeof repoItem.architectureNotesEn === 'string'
+            ? { architectureNotesEn: repoItem.architectureNotesEn.slice(0, 400) }
+            : {}),
+          ...(typeof repoItem.architectureNotesUr === 'string'
+            ? { architectureNotesUr: repoItem.architectureNotesUr.slice(0, 400) }
+            : {}),
+          ...(Array.isArray(repoItem.memoryNotes)
+            ? {
+                memoryNotes: repoItem.memoryNotes
+                  .filter((x): x is string => typeof x === 'string')
+                  .slice(0, 15),
+              }
+            : {}),
+          ...(repoItem.lastComparison
+            ? { lastComparison: repoItem.lastComparison }
+            : {}),
+          updates: Array.isArray(repoItem.updates)
+            ? repoItem.updates.slice(0, 20)
+            : [],
+          lastSyncedAt:
+            typeof repoItem.lastSyncedAt === 'string'
+              ? repoItem.lastSyncedAt
+              : new Date().toISOString(),
+        });
+
+        // Rehydrate uploaded files onto disk if provided
+        const savedFiles =
+          uploadedRepoFiles && Array.isArray(uploadedRepoFiles[repoItem.id])
+            ? uploadedRepoFiles[repoItem.id]
+            : undefined;
+        if (restoredRepo.sourceType === 'uploaded_files' && savedFiles?.length) {
+          try {
+            const repoDir = resolveRepoDir(safeRepoId);
+            fs.mkdirSync(repoDir, { recursive: true });
+            for (const f of savedFiles.slice(0, 15)) {
+              if (!f?.path || typeof f.content !== 'string') continue;
+              const safeTarget = resolveRepoFilePath(safeRepoId, f.path);
+              if (!isInspectableCodeFile(safeTarget.safeRelPath)) continue;
+              fs.mkdirSync(path.dirname(safeTarget.absPath), { recursive: true });
+              fs.writeFileSync(
+                safeTarget.absPath,
+                f.content.slice(0, 150000),
+                'utf8'
+              );
+            }
+            const scanned = scanRepoWorkspace(safeRepoId);
+            if (scanned.filePaths.length > 0) {
+              restoredRepo.filePaths = scanned.filePaths;
+              restoredRepo.filesCount = scanned.filePaths.length;
+              restoredRepo.functions = scanned.functions;
+              restoredRepo.workingRelations = scanned.workingRelations;
+            }
+          } catch {
+            // Keep metadata even if disk write skipped
+          }
+        }
+
+        store.connectedRepos.push(restoredRepo);
+        restoredReposCount += 1;
+      }
+    }
+
+    if (Array.isArray(clonedSubApps)) {
+      if (!Array.isArray(store.clonedSubApps)) {
+        store.clonedSubApps = [];
+      }
+      for (const subItem of clonedSubApps.slice(0, 20)) {
+        if (
+          !subItem ||
+          typeof subItem.id !== 'string' ||
+          typeof subItem.name !== 'string' ||
+          !subItem.name.trim()
+        ) {
+          continue;
+        }
+        const alreadyExists = store.clonedSubApps.some(
+          (existing) => existing.id === subItem.id
+        );
+        if (alreadyExists) continue;
+        const safeUrl =
+          typeof subItem.sourceUrl === 'string' && subItem.sourceUrl.trim()
+            ? validateExternalAppUrl(subItem.sourceUrl.trim()).ok
+              ? subItem.sourceUrl.trim()
+              : undefined
+            : undefined;
+        store.clonedSubApps.push({
+          ...subItem,
+          id: subItem.id.slice(0, 80),
+          name: subItem.name.trim().slice(0, 80),
+          nameUr:
+            typeof subItem.nameUr === 'string' && subItem.nameUr.trim()
+              ? subItem.nameUr.trim().slice(0, 80)
+              : subItem.name.trim().slice(0, 80),
+          ...(safeUrl ? { sourceUrl: safeUrl } : { sourceUrl: undefined }),
+          metrics: Array.isArray(subItem.metrics) ? subItem.metrics.slice(0, 6) : [],
+          collections: Array.isArray(subItem.collections)
+            ? subItem.collections.slice(0, 4)
+            : [],
+          actions: Array.isArray(subItem.actions) ? subItem.actions.slice(0, 6) : [],
+          screens: Array.isArray(subItem.screens) ? subItem.screens.slice(0, 5) : [],
+        });
+        restoredSubAppsCount += 1;
+      }
+    }
+
+    if (
+      restoredAppsCount > 0 ||
+      restoredReposCount > 0 ||
+      restoredSubAppsCount > 0
+    ) {
+      store.agentState.selfNeedsState = analyzeAgentSelfNeeds(
+        store,
+        store.agentState.selfNeedsState
+      );
+      saveStore(store);
+    }
+
+    res.json({
+      store,
+      restoredAppsCount,
+      restoredReposCount,
+      restoredSubAppsCount,
+    });
   });
 
   // Self-Needs Discovery, Browser Web Research & Auto-Linking Helpers + Endpoints
@@ -2611,7 +3609,6 @@ TOOLS:
           connectionType: 'url',
           sourceUrl: candidateUrl,
         });
-        targetStore.linkedApps = [linkedApp, ...targetStore.linkedApps];
         linkedType = 'app_url';
         linkedName = linkedApp.name;
         linkedId = linkedApp.id;
@@ -4192,6 +5189,112 @@ Return concise, crisp fields.`;
       );
     }
 
+    const appVaultQuery = detectAppVaultQuery(
+      command,
+      store.linkedApps,
+      store.connectedRepos
+    );
+    if (appVaultQuery.type !== 'none') {
+      const reply = formatIsolatedAppVaultReply(
+        appVaultQuery,
+        store.linkedApps,
+        store.connectedRepos,
+        isUrduInput ? 'ur' : 'en'
+      );
+      return finalizeLog({
+        id: `log_${Date.now()}`,
+        command: command.trim(),
+        language: isUrduInput ? 'ur' : 'en',
+        reply,
+        executedActions: [
+          appVaultQuery.type === 'inspect_app'
+            ? `Inspected isolated app vault: ${appVaultQuery.app.name}`
+            : appVaultQuery.type === 'inspect_repo'
+              ? `Inspected isolated repo vault: ${appVaultQuery.repo.name}`
+              : `Listed ${store.linkedApps.length + store.connectedRepos.length} isolated app vaults`,
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+    }
+
+    const subAppIntent = detectSubAppCommandIntent(
+      command,
+      store.linkedApps,
+      store.connectedRepos,
+      store.clonedSubApps ?? []
+    );
+    if (subAppIntent.type !== 'none') {
+      if (subAppIntent.type === 'list_subapps') {
+        const reply = formatSubAppsListReply(
+          store.clonedSubApps ?? [],
+          isUrduInput ? 'ur' : 'en'
+        );
+        return finalizeLog({
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply,
+          executedActions: [
+            `Checked Dynamic Sub-Apps (${(store.clonedSubApps ?? []).length} active)`,
+          ],
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        });
+      }
+
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'active',
+        labelEn: 'Cloning app structure into live sub-app',
+        labelUr: 'ایپ کا مکمل سٹرکچر کلون کر کے لائیو سب ایپ چلائی جا رہی ہے',
+      });
+
+      const cloned = await synthesizeAndStoreClonedSubApp(store, {
+        sourceKind:
+          subAppIntent.type === 'clone_linked_app'
+            ? 'linked_app'
+            : subAppIntent.type === 'clone_connected_repo'
+              ? 'connected_repo'
+              : 'custom_prompt',
+        sourceId:
+          subAppIntent.type === 'clone_linked_app'
+            ? subAppIntent.app.id
+            : subAppIntent.type === 'clone_connected_repo'
+              ? subAppIntent.repo.id
+              : undefined,
+        customPrompt:
+          subAppIntent.type === 'clone_custom' ? subAppIntent.title : undefined,
+      });
+
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'done',
+        labelEn: `Sub-app "${cloned.name}" ready & running`,
+        labelUr: `سب ایپ "${cloned.nameUr || cloned.name}" تیار اور چلنے کے لیے فعال ہے`,
+      });
+
+      const reply = isUrduInput
+        ? `کامیابی! "${cloned.nameUr || cloned.name}" کو مکمل ملٹی اسکرین سب ایپ کے طور پر کلون کر کے چلا دیا گیا ہے (${cloned.screens.length} اسکرینز، ${cloned.collections[0]?.rows.length ?? 0} ریکارڈز، ${cloned.actions.length} ٹولز)۔ آپ Benchmarks / App Studio میں اسے براہِ راست چلا سکتے ہیں۔`
+        : `Cloned & launched "${cloned.name}" inside CricAgent Studio (${cloned.screens.length} screens, ${cloned.collections[0]?.rows.length ?? 0} initial records, ${cloned.actions.length} interactive tools). Open Benchmarks & App Studio to run it live.`;
+
+      return finalizeLog({
+        id: `log_${Date.now()}`,
+        command: command.trim(),
+        language: isUrduInput ? 'ur' : 'en',
+        reply,
+        executedActions: [
+          `Cloned sub-app: ${cloned.name}`,
+          `Screens: Overview · Data & Records · Functions & Tools`,
+          `Isolated namespace: ${cloned.isolatedNamespace}`,
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+    }
+
     if (isListLinkedAppsQuery(command)) {
       const reply = formatLinkedAppsSummary(
         store.linkedApps,
@@ -4364,6 +5467,11 @@ Return concise, crisp fields.`;
 
     const { memorySystemBlock, conversationHistory } =
       buildFocusedPromptContext(store.agentState.memory!);
+    const isolatedVaults = buildIsolatedMultiAppContext(
+      command,
+      store.linkedApps,
+      store.connectedRepos
+    );
 
     const systemContext = `You are CricAgent Studio v${store.agentState.version}, a fast bilingual (Urdu & English) Cricket AI Agent managing live scoring, TV broadcasting, player stats, app benchmarking, repos & self-upgrades.
 
@@ -4374,13 +5482,14 @@ Skills: ${activeSkillRules || 'None'}
 Match: ${activeMatch ? `${activeMatch.title} (${activeMatch.format}), ${activeInn?.battingTeam} ${activeInn?.runs}/${activeInn?.wickets} (${formatOvers(activeInn?.legalBalls ?? 0)} ov) vs ${activeInn?.bowlingTeam}` : 'None'}
 Players: ${store.players.slice(0, 6).map((p) => `${p.name} (${p.runs}r, ${p.wickets}w)`).join(', ')}
 Benchmarks: ${store.benchmarks.slice(0, 5).map((b) => b.appName).join(', ')}
-Linked Apps (${store.linkedApps.length}): ${store.linkedApps.slice(0, 4).map((a) => `${a.name}[${a.connectionType}]`).join(', ') || 'None'}
-Repos (${store.connectedRepos.length}): ${store.connectedRepos.slice(0, 3).map((r) => `${r.name}(${r.functions.length} fns)`).join(', ') || 'None'}
+
+${isolatedVaults.contextBlock}
+
 Pending Self-Needs: ${(store.agentState.selfNeedsState?.needs ?? []).filter((n) => n.status === 'needed').slice(0, 3).map((n) => n.title).join(', ') || 'None'}
 
 Respond in ${isUrduInput ? 'Urdu' : 'English'}.
 Rules: Keep "reply" crisp (1-2 sentences, <45 words) FIRST in JSON. Never claim file/UI changes without emitting EVOLVE_UI, SELF_UPGRADE, or UPDATE_REPO. Return actions: [] for pure Q&A/analysis.
-Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(tickerText,sponsorText,theme), CREATE_MATCH(teamA,teamB,venue,format), BENCHMARK_APP(appName,category,liveScoringScore,broadcastScore,analyticsScore,statsAutomationScore,verdictEn,verdictUr), SELF_UPGRADE(upgradeTitle,upgradeTitleUr,upgradeSummary,upgradeSummaryUr,widgetType,promptRule), EVOLVE_UI, ADD_PLAYER(playerName,playerTeam,playerRole), SCAN_AND_AUTOFIX(errorMessage), DEVELOP_SKILL(skillName,skillNameUr,skillCategory,skillDescription,skillDescriptionUr,skillPromptRule), LINK_APP(sourceUrl,appName), SET_GOAL(goalTitle,goalScope), REMEMBER_FACT(factContent,factCategory), COMPLETE_GOAL, CONNECT_REPO(repoUrl,repoName), READ_REPO_FUNCTIONS(repoName), COMPARE_REPO(repoName,goal), UPDATE_REPO(repoName,goal,targetFilePath), SCAN_SELF_NEEDS, BROWSER_RESEARCH(researchQuery,sourceUrl), LINK_NEEDED_TOOL(needTitle,linkAs).`;
+Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(tickerText,sponsorText,theme), CREATE_MATCH(teamA,teamB,venue,format), BENCHMARK_APP(appName,category,liveScoringScore,broadcastScore,analyticsScore,statsAutomationScore,verdictEn,verdictUr), SELF_UPGRADE(upgradeTitle,upgradeTitleUr,upgradeSummary,upgradeSummaryUr,widgetType,promptRule), EVOLVE_UI, ADD_PLAYER(playerName,playerTeam,playerRole), SCAN_AND_AUTOFIX(errorMessage), DEVELOP_SKILL(skillName,skillNameUr,skillCategory,skillDescription,skillDescriptionUr,skillPromptRule), LINK_APP(sourceUrl,appName), SET_GOAL(goalTitle,goalScope), REMEMBER_FACT(factContent,factCategory), COMPLETE_GOAL, CONNECT_REPO(repoUrl,repoName), READ_REPO_FUNCTIONS(repoName), COMPARE_REPO(repoName,goal), UPDATE_REPO(repoName,goal,targetFilePath), SCAN_SELF_NEEDS, BROWSER_RESEARCH(researchQuery,sourceUrl), LINK_NEEDED_TOOL(needTitle,linkAs), CLONE_SUB_APP(sourceKind,sourceName,customPrompt).`;
 
     emitStep({
       id: 'step_ai',
@@ -4465,6 +5574,9 @@ Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(ti
                     researchQuery: { type: Type.STRING },
                     needTitle: { type: Type.STRING },
                     linkAs: { type: Type.STRING },
+                    sourceKind: { type: Type.STRING },
+                    sourceName: { type: Type.STRING },
+                    customPrompt: { type: Type.STRING },
                   },
                   required: ['type'],
                 },
@@ -4941,6 +6053,38 @@ Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(ti
         executedDescriptions.push(
           `Auto-linked ${linked.linkedType}: ${linked.linkedName}`
         );
+      } else if (type === 'CLONE_SUB_APP') {
+        const sName =
+          typeof act.sourceName === 'string' ? act.sourceName.toLowerCase() : '';
+        const matchedApp = store.linkedApps.find((a) =>
+          sName ? a.name.toLowerCase().includes(sName) : false
+        );
+        const matchedRepo = store.connectedRepos.find((r) =>
+          sName ? r.name.toLowerCase().includes(sName) : false
+        );
+        const sKind: SubAppSourceKind = matchedApp
+          ? 'linked_app'
+          : matchedRepo
+            ? 'connected_repo'
+            : act.sourceKind === 'connected_repo' && store.connectedRepos[0]
+              ? 'connected_repo'
+              : act.sourceKind === 'linked_app' && store.linkedApps[0]
+                ? 'linked_app'
+                : 'custom_prompt';
+        const cloned = await synthesizeAndStoreClonedSubApp(store, {
+          sourceKind: sKind,
+          sourceId:
+            sKind === 'linked_app'
+              ? (matchedApp ?? store.linkedApps[0])?.id
+              : sKind === 'connected_repo'
+                ? (matchedRepo ?? store.connectedRepos[0])?.id
+                : undefined,
+          customPrompt:
+            typeof act.customPrompt === 'string' && act.customPrompt.trim()
+              ? act.customPrompt.trim()
+              : command.trim(),
+        });
+        executedDescriptions.push(`Cloned & launched sub-app: ${cloned.name}`);
       }
     }
 

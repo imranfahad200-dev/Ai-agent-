@@ -625,6 +625,28 @@
   ],
   "benchmarks": [
     {
+      "id": "bench_1796218610084",
+      "appName": "ESPN Cricinfo",
+      "category": "Sports News and Live Scoring · Linked (url)",
+      "liveScoringScore": 98,
+      "broadcastScore": 92,
+      "analyticsScore": 85,
+      "statsAutomationScore": 75,
+      "strengths": [
+        "Live ball-by-ball commentary",
+        "Player profile statistics",
+        "Comprehensive match fixtures"
+      ],
+      "gaps": [
+        "Lack of AI-powered conversational match analysis",
+        "Absence of personalized player performance predictions",
+        "No integrated automated highlight generation"
+      ],
+      "verdictEn": "ESPN Cricinfo is the world's leading cricket news and live score platform providing comprehensive coverage of international and domestic cricket matches. Our agent analyzed the site structure to map live data feeds, news articles, and ball-by-ball commentary streams.",
+      "verdictUr": "ESPN Cricinfo کرکٹ کی خبروں اور لائیو اسکورنگ کا ایک عالمی پلیٹ فارم ہے جو بین الاقوامی اور ڈومیسٹک میچوں کی کوریج فراہم کرتا ہے۔ ہمارے ایجنٹ نے اس ویب سائٹ کے لائیو ڈیٹا فیڈز، خبروں اور کمنٹری کے ڈھانچے کا تجزیہ کیا ہے۔",
+      "analyzedAt": "2026-12-02T13:36:50.084Z"
+    },
+    {
       "id": "bench_cricbuzz",
       "appName": "Cricbuzz",
       "category": "Live Cricket Scorer · Linked (url)",
@@ -873,6 +895,31 @@
       }
     ],
     "commandLogs": [
+      {
+        "id": "log_1796218610084",
+        "command": "Link app: ESPN Cricinfo (url)",
+        "language": "en",
+        "reply": "ESPN Cricinfo linked and understood (5 features detected).",
+        "executedActions": [
+          "Linked app: ESPN Cricinfo",
+          "Connection mode: url",
+          "Updated Linked Apps registry & Benchmark matrix"
+        ],
+        "timestamp": "2026-12-02T13:36:50.084Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796218605658",
+        "command": "Connect repository: PersistCheckRepo",
+        "language": "en",
+        "reply": "Connected \"PersistCheckRepo\" (1 files) and parsed 1 functions directly.",
+        "executedActions": [
+          "Connected repository: PersistCheckRepo",
+          "Parsed 1 functions across 1 files"
+        ],
+        "timestamp": "2026-12-02T13:36:45.658Z",
+        "status": "success"
+      },
       {
         "id": "log_1796217874487",
         "command": "Give a concise 1-sentence tactical bowling plan for overs 15 to 20.",
@@ -1879,7 +1926,7 @@
     },
     "selfNeedsState": {
       "readinessScore": 61,
-      "lastAnalyzedAt": "2026-12-02T13:24:32.940Z",
+      "lastAnalyzedAt": "2026-12-02T13:36:46.242Z",
       "browserEnabled": true,
       "needs": [
         {

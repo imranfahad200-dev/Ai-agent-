@@ -25,6 +25,7 @@ import type {
   AgentCommandLog,
   AgentState,
   AgentTraceStep,
+  ClonedSubApp,
   ConnectedRepo,
   FocusStrictness,
   LanguageMode,
@@ -56,6 +57,7 @@ interface AgentHubViewProps {
   activeMatch: MatchState | undefined;
   linkedApps: LinkedApp[];
   connectedRepos: ConnectedRepo[];
+  clonedSubApps?: ClonedSubApp[];
   language: LanguageMode;
   onExecuteCommand: (
     command: string,
@@ -124,6 +126,7 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
   activeMatch,
   linkedApps,
   connectedRepos,
+  clonedSubApps = [],
   language,
   onExecuteCommand,
   onInstallOrToggleUpgrade,
@@ -1486,7 +1489,7 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
               </p>
             ) : (
               <ul className="mt-3 space-y-2">
-                {connectedRepos.slice(0, 3).map((repo) => (
+                {connectedRepos.slice(0, 4).map((repo) => (
                   <li
                     key={repo.id}
                     className="flex items-center justify-between gap-2 rounded-lg border border-emerald-100 bg-emerald-50/40 px-3 py-2 text-xs"
@@ -1496,15 +1499,20 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
                         {repo.name}
                       </div>
                       <div className="text-[11px] text-slate-500 truncate">
-                        {repo.filesCount} files · {repo.functions.length} functions
+                        {repo.filesCount}{' '}
+                        {language === 'ur' ? 'فائلیں' : 'files'} ·{' '}
+                        {repo.functions.length}{' '}
+                        {language === 'ur' ? 'فنکشنز' : 'fns'} ·{' '}
+                        {repo.workingRelations?.length ?? 0}{' '}
+                        {language === 'ur' ? 'ریلیشنز' : 'relations'}
                       </div>
                     </div>
                     <span className="rounded border border-emerald-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800 shrink-0">
-                      {repo.sourceType === 'github' ? 'GitHub' : 'Repo'}
+                      {language === 'ur' ? 'الگ والٹ' : 'Isolated'}
                     </span>
                   </li>
                 ))}
-                {linkedApps.slice(0, 3).map((app) => (
+                {linkedApps.slice(0, 4).map((app) => (
                   <li
                     key={app.id}
                     className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
@@ -1514,15 +1522,41 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
                         {app.name}
                       </div>
                       <div className="text-[11px] text-slate-500 truncate">
-                        {app.category}
+                        {app.appFunctions?.length ?? app.detectedFeatures.length}{' '}
+                        {language === 'ur' ? 'فنکشنز' : 'fns'} ·{' '}
+                        {app.workingRelations?.length ?? 0}{' '}
+                        {language === 'ur' ? 'ریلیشنز' : 'relations'} ·{' '}
+                        {app.memoryNotes?.length ?? 0}{' '}
+                        {language === 'ur' ? 'نوٹس' : 'notes'}
                       </div>
                     </div>
                     <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800 shrink-0">
-                      {app.connectionType}
+                      {language === 'ur' ? 'الگ والٹ' : app.connectionType}
                     </span>
                   </li>
                 ))}
               </ul>
+            )}
+            {clonedSubApps.length > 0 && (
+              <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-900">
+                    {language === 'ur'
+                      ? `${clonedSubApps.length} کلون شدہ سب ایپس چل رہی ہیں`
+                      : `${clonedSubApps.length} Cloned Sub-App(s) Running`}
+                  </div>
+                  <div className="text-[11px] text-slate-500 truncate">
+                    {clonedSubApps.map((s) => s.name).join(', ')}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('benchmarks')}
+                  className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100 shrink-0"
+                >
+                  {language === 'ur' ? 'چلائیں' : 'Open'}
+                </button>
+              </div>
             )}
           </section>
 

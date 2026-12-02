@@ -1,0 +1,2100 @@
+{
+  "activeMatchId": "match_lhr_khi_01",
+  "matches": [
+    {
+      "id": "match_lhr_khi_01",
+      "title": "Champions T20 Cup — Match 14",
+      "venue": "Gaddafi Stadium, Lahore",
+      "format": "T20",
+      "oversLimit": 20,
+      "status": "live",
+      "teamA": "Lahore Falcons",
+      "teamAShort": "LHR",
+      "teamB": "Karachi Strikers",
+      "teamBShort": "KHI",
+      "teamAPlayers": [
+        "p_fakhar",
+        "p_babar",
+        "p_rizwan",
+        "p_saim",
+        "p_imad"
+      ],
+      "teamBPlayers": [
+        "p_shaheen",
+        "p_rauf",
+        "p_shadab",
+        "p_naseem",
+        "p_abrar"
+      ],
+      "currentInningsIndex": 0,
+      "innings": [
+        {
+          "inningsNumber": 1,
+          "battingTeam": "Lahore Falcons",
+          "bowlingTeam": "Karachi Strikers",
+          "runs": 129,
+          "wickets": 1,
+          "legalBalls": 84,
+          "extras": {
+            "wides": 4,
+            "noBalls": 1,
+            "byes": 0,
+            "legByes": 2
+          },
+          "strikerId": "p_babar",
+          "nonStrikerId": "p_rizwan",
+          "bowlerId": "p_shaheen",
+          "batters": [
+            {
+              "playerId": "p_fakhar",
+              "name": "Fakhar Zaman",
+              "runs": 16,
+              "balls": 14,
+              "fours": 2,
+              "sixes": 1,
+              "isOut": true,
+              "dismissalText": "c Shadab b Shaheen"
+            },
+            {
+              "playerId": "p_babar",
+              "name": "Babar Azam",
+              "runs": 59,
+              "balls": 38,
+              "fours": 7,
+              "sixes": 1,
+              "isOut": false,
+              "dismissalText": "not out"
+            },
+            {
+              "playerId": "p_rizwan",
+              "name": "Mohammad Rizwan",
+              "runs": 48,
+              "balls": 30,
+              "fours": 4,
+              "sixes": 2,
+              "isOut": false,
+              "dismissalText": "not out"
+            }
+          ],
+          "bowlers": [
+            {
+              "playerId": "p_shaheen",
+              "name": "Shaheen Afridi",
+              "legalBalls": 18,
+              "maidens": 0,
+              "runsConceded": 24,
+              "wickets": 1,
+              "wides": 1,
+              "noBalls": 0
+            },
+            {
+              "playerId": "p_rauf",
+              "name": "Haris Rauf",
+              "legalBalls": 18,
+              "maidens": 0,
+              "runsConceded": 35,
+              "wickets": 0,
+              "wides": 1,
+              "noBalls": 0
+            },
+            {
+              "playerId": "p_shadab",
+              "name": "Shadab Khan",
+              "legalBalls": 24,
+              "maidens": 0,
+              "runsConceded": 34,
+              "wickets": 0,
+              "wides": 1,
+              "noBalls": 1
+            },
+            {
+              "playerId": "p_naseem",
+              "name": "Naseem Shah",
+              "legalBalls": 24,
+              "maidens": 0,
+              "runsConceded": 34,
+              "wickets": 0,
+              "wides": 1,
+              "noBalls": 0
+            }
+          ],
+          "fallOfWickets": [
+            {
+              "wicketNumber": 1,
+              "score": 28,
+              "overs": "3.4",
+              "batterName": "Fakhar Zaman",
+              "dismissalText": "c Shadab b Shaheen"
+            }
+          ],
+          "ballHistory": [
+            {
+              "id": "seed_b1",
+              "overNumber": 13,
+              "ballInOver": 1,
+              "label": "4",
+              "runsOffBat": 4,
+              "extras": 0,
+              "extraType": "none",
+              "isLegal": true,
+              "isWicket": false,
+              "batterId": "p_babar",
+              "batterName": "Babar Azam",
+              "nonStrikerId": "p_rizwan",
+              "bowlerId": "p_rauf",
+              "bowlerName": "Haris Rauf",
+              "commentaryEn": "Crisp cover drive by Babar Azam races away for four!",
+              "commentaryUr": "بابر اعظم کی شاندار کور ڈرائیو، گیند چار رنز کے لیے باؤنڈری پار!",
+              "shotAngleDeg": 55,
+              "shotDistancePct": 88,
+              "timestamp": "2026-11-29T12:40:00Z",
+              "prevStrikerId": "p_babar",
+              "prevNonStrikerId": "p_rizwan",
+              "prevBowlerId": "p_rauf",
+              "prevBatterLine": {
+                "playerId": "p_babar",
+                "name": "Babar Azam",
+                "runs": 54,
+                "balls": 36,
+                "fours": 6,
+                "sixes": 1,
+                "isOut": false,
+                "dismissalText": "not out"
+              },
+              "prevBowlerLine": {
+                "playerId": "p_rauf",
+                "name": "Haris Rauf",
+                "legalBalls": 12,
+                "maidens": 0,
+                "runsConceded": 18,
+                "wickets": 1,
+                "wides": 1,
+                "noBalls": 0
+              },
+              "playerDeltas": []
+            },
+            {
+              "id": "seed_b2",
+              "overNumber": 13,
+              "ballInOver": 2,
+              "label": "1",
+              "runsOffBat": 1,
+              "extras": 0,
+              "extraType": "none",
+              "isLegal": true,
+              "isWicket": false,
+              "batterId": "p_babar",
+              "batterName": "Babar Azam",
+              "nonStrikerId": "p_rizwan",
+              "bowlerId": "p_rauf",
+              "bowlerName": "Haris Rauf",
+              "commentaryEn": "Tucked gently to mid-wicket for a quick single.",
+              "commentaryUr": "مڈ وکٹ کی جانب ہلکا شاٹ اور ایک رن کا اضافہ۔",
+              "shotAngleDeg": 135,
+              "shotDistancePct": 52,
+              "timestamp": "2026-11-29T12:40:40Z",
+              "prevStrikerId": "p_babar",
+              "prevNonStrikerId": "p_rizwan",
+              "prevBowlerId": "p_rauf",
+              "prevBatterLine": {
+                "playerId": "p_babar",
+                "name": "Babar Azam",
+                "runs": 58,
+                "balls": 37,
+                "fours": 7,
+                "sixes": 1,
+                "isOut": false,
+                "dismissalText": "not out"
+              },
+              "prevBowlerLine": {
+                "playerId": "p_rauf",
+                "name": "Haris Rauf",
+                "legalBalls": 13,
+                "maidens": 0,
+                "runsConceded": 22,
+                "wickets": 1,
+                "wides": 1,
+                "noBalls": 0
+              },
+              "playerDeltas": []
+            },
+            {
+              "id": "seed_b3",
+              "overNumber": 13,
+              "ballInOver": 3,
+              "label": "6",
+              "runsOffBat": 6,
+              "extras": 0,
+              "extraType": "none",
+              "isLegal": true,
+              "isWicket": false,
+              "batterId": "p_rizwan",
+              "batterName": "Mohammad Rizwan",
+              "nonStrikerId": "p_babar",
+              "bowlerId": "p_rauf",
+              "bowlerName": "Haris Rauf",
+              "commentaryEn": "SIX! Rizwan picks the slower bouncer and deposits it over deep square leg!",
+              "commentaryUr": "شاندار چھکا! رضوان نے سلو باؤنسر کو ڈیپ اسکوائر لیگ کے اوپر سے باہر بھیج دیا!",
+              "shotAngleDeg": 215,
+              "shotDistancePct": 96,
+              "timestamp": "2026-11-29T12:41:20Z",
+              "prevStrikerId": "p_rizwan",
+              "prevNonStrikerId": "p_babar",
+              "prevBowlerId": "p_rauf",
+              "prevBatterLine": {
+                "playerId": "p_rizwan",
+                "name": "Mohammad Rizwan",
+                "runs": 36,
+                "balls": 26,
+                "fours": 3,
+                "sixes": 1,
+                "isOut": false,
+                "dismissalText": "not out"
+              },
+              "prevBowlerLine": {
+                "playerId": "p_rauf",
+                "name": "Haris Rauf",
+                "legalBalls": 14,
+                "maidens": 0,
+                "runsConceded": 23,
+                "wickets": 1,
+                "wides": 1,
+                "noBalls": 0
+              },
+              "playerDeltas": []
+            },
+            {
+              "id": "seed_b4",
+              "overNumber": 13,
+              "ballInOver": 4,
+              "label": "2",
+              "runsOffBat": 2,
+              "extras": 0,
+              "extraType": "none",
+              "isLegal": true,
+              "isWicket": false,
+              "batterId": "p_rizwan",
+              "batterName": "Mohammad Rizwan",
+              "nonStrikerId": "p_babar",
+              "bowlerId": "p_rauf",
+              "bowlerName": "Haris Rauf",
+              "commentaryEn": "Whipped into the gap at deep mid-wicket for a brace.",
+              "commentaryUr": "ڈیپ مڈ وکٹ کے گیپ میں شاٹ، دو رنز حاصل کیے۔",
+              "shotAngleDeg": 175,
+              "shotDistancePct": 68,
+              "timestamp": "2026-11-29T12:42:00Z",
+              "prevStrikerId": "p_rizwan",
+              "prevNonStrikerId": "p_babar",
+              "prevBowlerId": "p_rauf",
+              "prevBatterLine": {
+                "playerId": "p_rizwan",
+                "name": "Mohammad Rizwan",
+                "runs": 42,
+                "balls": 27,
+                "fours": 3,
+                "sixes": 2,
+                "isOut": false,
+                "dismissalText": "not out"
+              },
+              "prevBowlerLine": {
+                "playerId": "p_rauf",
+                "name": "Haris Rauf",
+                "legalBalls": 15,
+                "maidens": 0,
+                "runsConceded": 29,
+                "wickets": 1,
+                "wides": 1,
+                "noBalls": 0
+              },
+              "playerDeltas": []
+            },
+            {
+              "id": "seed_b5",
+              "overNumber": 13,
+              "ballInOver": 5,
+              "label": "0",
+              "runsOffBat": 0,
+              "extras": 0,
+              "extraType": "none",
+              "isLegal": true,
+              "isWicket": false,
+              "batterId": "p_rizwan",
+              "batterName": "Mohammad Rizwan",
+              "nonStrikerId": "p_babar",
+              "bowlerId": "p_rauf",
+              "bowlerName": "Haris Rauf",
+              "commentaryEn": "Sharp yorker at 146 kph, dug out cleanly back to the bowler.",
+              "commentaryUr": "146 کلومیٹر فی گھنٹہ کی رفتار سے تیز یارکر، ڈاٹ بال۔",
+              "timestamp": "2026-11-29T12:42:40Z",
+              "prevStrikerId": "p_rizwan",
+              "prevNonStrikerId": "p_babar",
+              "prevBowlerId": "p_rauf",
+              "prevBatterLine": {
+                "playerId": "p_rizwan",
+                "name": "Mohammad Rizwan",
+                "runs": 44,
+                "balls": 28,
+                "fours": 3,
+                "sixes": 2,
+                "isOut": false,
+                "dismissalText": "not out"
+              },
+              "prevBowlerLine": {
+                "playerId": "p_rauf",
+                "name": "Haris Rauf",
+                "legalBalls": 16,
+                "maidens": 0,
+                "runsConceded": 31,
+                "wickets": 1,
+                "wides": 1,
+                "noBalls": 0
+              },
+              "playerDeltas": []
+            },
+            {
+              "id": "seed_b6",
+              "overNumber": 13,
+              "ballInOver": 6,
+              "label": "4",
+              "runsOffBat": 4,
+              "extras": 0,
+              "extraType": "none",
+              "isLegal": true,
+              "isWicket": false,
+              "batterId": "p_rizwan",
+              "batterName": "Mohammad Rizwan",
+              "nonStrikerId": "p_babar",
+              "bowlerId": "p_rauf",
+              "bowlerName": "Haris Rauf",
+              "commentaryEn": "FOUR! Swept fine past short fine leg to end a 17-run over.",
+              "commentaryUr": "چوکا! فائن لیگ کی جانب شاندار سوئپ، اوور میں 17 رنز آئے۔",
+              "shotAngleDeg": 295,
+              "shotDistancePct": 86,
+              "timestamp": "2026-11-29T12:43:20Z",
+              "prevStrikerId": "p_rizwan",
+              "prevNonStrikerId": "p_babar",
+              "prevBowlerId": "p_rauf",
+              "prevBatterLine": {
+                "playerId": "p_rizwan",
+                "name": "Mohammad Rizwan",
+                "runs": 44,
+                "balls": 29,
+                "fours": 3,
+                "sixes": 2,
+                "isOut": false,
+                "dismissalText": "not out"
+              },
+              "prevBowlerLine": {
+                "playerId": "p_rauf",
+                "name": "Haris Rauf",
+                "legalBalls": 17,
+                "maidens": 0,
+                "runsConceded": 31,
+                "wickets": 1,
+                "wides": 1,
+                "noBalls": 0
+              },
+              "playerDeltas": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "players": [
+    {
+      "id": "p_babar",
+      "name": "Babar Azam",
+      "nameUr": "بابر اعظم",
+      "team": "Lahore Falcons",
+      "role": "Batter",
+      "battingStyle": "Right-hand bat",
+      "bowlingStyle": "Right-arm offbreak",
+      "matches": 118,
+      "innings": 112,
+      "runs": 4145,
+      "ballsFaced": 3190,
+      "fours": 438,
+      "sixes": 72,
+      "highScore": 122,
+      "notOuts": 15,
+      "wickets": 0,
+      "ballsBowled": 0,
+      "runsConceded": 0,
+      "bestBowlingWickets": 0,
+      "bestBowlingRuns": 0
+    },
+    {
+      "id": "p_fakhar",
+      "name": "Fakhar Zaman",
+      "nameUr": "فخر زمان",
+      "team": "Lahore Falcons",
+      "role": "Batter",
+      "battingStyle": "Left-hand bat",
+      "bowlingStyle": "Slow left-arm orthodox",
+      "matches": 96,
+      "innings": 91,
+      "runs": 2680,
+      "ballsFaced": 1945,
+      "fours": 245,
+      "sixes": 112,
+      "highScore": 115,
+      "notOuts": 6,
+      "wickets": 2,
+      "ballsBowled": 36,
+      "runsConceded": 44,
+      "bestBowlingWickets": 1,
+      "bestBowlingRuns": 14
+    },
+    {
+      "id": "p_rizwan",
+      "name": "Mohammad Rizwan",
+      "nameUr": "محمد رضوان",
+      "team": "Lahore Falcons",
+      "role": "Wicket-Keeper",
+      "battingStyle": "Right-hand bat",
+      "bowlingStyle": "-",
+      "matches": 102,
+      "innings": 95,
+      "runs": 3320,
+      "ballsFaced": 2595,
+      "fours": 288,
+      "sixes": 89,
+      "highScore": 104,
+      "notOuts": 21,
+      "wickets": 0,
+      "ballsBowled": 0,
+      "runsConceded": 0,
+      "bestBowlingWickets": 0,
+      "bestBowlingRuns": 0
+    },
+    {
+      "id": "p_saim",
+      "name": "Saim Ayub",
+      "nameUr": "صائم ایوب",
+      "team": "Lahore Falcons",
+      "role": "All-Rounder",
+      "battingStyle": "Left-hand bat",
+      "bowlingStyle": "Right-arm offbreak",
+      "matches": 44,
+      "innings": 42,
+      "runs": 1185,
+      "ballsFaced": 790,
+      "fours": 114,
+      "sixes": 58,
+      "highScore": 98,
+      "notOuts": 3,
+      "wickets": 14,
+      "ballsBowled": 310,
+      "runsConceded": 372,
+      "bestBowlingWickets": 2,
+      "bestBowlingRuns": 19
+    },
+    {
+      "id": "p_imad",
+      "name": "Imad Wasim",
+      "nameUr": "عماد وسیم",
+      "team": "Lahore Falcons",
+      "role": "All-Rounder",
+      "battingStyle": "Left-hand bat",
+      "bowlingStyle": "Slow left-arm orthodox",
+      "matches": 82,
+      "innings": 60,
+      "runs": 785,
+      "ballsFaced": 580,
+      "fours": 62,
+      "sixes": 31,
+      "highScore": 64,
+      "notOuts": 18,
+      "wickets": 74,
+      "ballsBowled": 1620,
+      "runsConceded": 1690,
+      "bestBowlingWickets": 5,
+      "bestBowlingRuns": 14
+    },
+    {
+      "id": "p_shaheen",
+      "name": "Shaheen Afridi",
+      "nameUr": "شاہین آفریدی",
+      "team": "Karachi Strikers",
+      "role": "Bowler",
+      "battingStyle": "Left-hand bat",
+      "bowlingStyle": "Left-arm fast",
+      "matches": 78,
+      "innings": 34,
+      "runs": 265,
+      "ballsFaced": 195,
+      "fours": 18,
+      "sixes": 16,
+      "highScore": 39,
+      "notOuts": 12,
+      "wickets": 108,
+      "ballsBowled": 1680,
+      "runsConceded": 2140,
+      "bestBowlingWickets": 4,
+      "bestBowlingRuns": 22
+    },
+    {
+      "id": "p_rauf",
+      "name": "Haris Rauf",
+      "nameUr": "حارث رؤف",
+      "team": "Karachi Strikers",
+      "role": "Bowler",
+      "battingStyle": "Right-hand bat",
+      "bowlingStyle": "Right-arm fast",
+      "matches": 74,
+      "innings": 21,
+      "runs": 98,
+      "ballsFaced": 85,
+      "fours": 8,
+      "sixes": 4,
+      "highScore": 19,
+      "notOuts": 9,
+      "wickets": 102,
+      "ballsBowled": 1584,
+      "runsConceded": 2160,
+      "bestBowlingWickets": 4,
+      "bestBowlingRuns": 18
+    },
+    {
+      "id": "p_shadab",
+      "name": "Shadab Khan",
+      "nameUr": "شاداب خان",
+      "team": "Karachi Strikers",
+      "role": "All-Rounder",
+      "battingStyle": "Right-hand bat",
+      "bowlingStyle": "Right-arm legbreak",
+      "matches": 98,
+      "innings": 76,
+      "runs": 1120,
+      "ballsFaced": 790,
+      "fours": 86,
+      "sixes": 49,
+      "highScore": 76,
+      "notOuts": 14,
+      "wickets": 109,
+      "ballsBowled": 1998,
+      "runsConceded": 2410,
+      "bestBowlingWickets": 4,
+      "bestBowlingRuns": 17
+    },
+    {
+      "id": "p_naseem",
+      "name": "Naseem Shah",
+      "nameUr": "نسیم شاہ",
+      "team": "Karachi Strikers",
+      "role": "Bowler",
+      "battingStyle": "Right-hand bat",
+      "bowlingStyle": "Right-arm fast",
+      "matches": 52,
+      "innings": 19,
+      "runs": 118,
+      "ballsFaced": 96,
+      "fours": 11,
+      "sixes": 5,
+      "highScore": 24,
+      "notOuts": 8,
+      "wickets": 61,
+      "ballsBowled": 1128,
+      "runsConceded": 1380,
+      "bestBowlingWickets": 3,
+      "bestBowlingRuns": 19
+    },
+    {
+      "id": "p_abrar",
+      "name": "Abrar Ahmed",
+      "nameUr": "ابرار احمد",
+      "team": "Karachi Strikers",
+      "role": "Bowler",
+      "battingStyle": "Right-hand bat",
+      "bowlingStyle": "Right-arm legbreak",
+      "matches": 32,
+      "innings": 9,
+      "runs": 34,
+      "ballsFaced": 38,
+      "fours": 3,
+      "sixes": 1,
+      "highScore": 12,
+      "notOuts": 4,
+      "wickets": 43,
+      "ballsBowled": 696,
+      "runsConceded": 785,
+      "bestBowlingWickets": 4,
+      "bestBowlingRuns": 24
+    }
+  ],
+  "benchmarks": [
+    {
+      "id": "bench_1796218610084",
+      "appName": "ESPN Cricinfo",
+      "category": "Sports News and Live Scoring · Linked (url)",
+      "liveScoringScore": 98,
+      "broadcastScore": 92,
+      "analyticsScore": 85,
+      "statsAutomationScore": 75,
+      "strengths": [
+        "Live ball-by-ball commentary",
+        "Player profile statistics",
+        "Comprehensive match fixtures"
+      ],
+      "gaps": [
+        "Lack of AI-powered conversational match analysis",
+        "Absence of personalized player performance predictions",
+        "No integrated automated highlight generation"
+      ],
+      "verdictEn": "ESPN Cricinfo is the world's leading cricket news and live score platform providing comprehensive coverage of international and domestic cricket matches. Our agent analyzed the site structure to map live data feeds, news articles, and ball-by-ball commentary streams.",
+      "verdictUr": "ESPN Cricinfo کرکٹ کی خبروں اور لائیو اسکورنگ کا ایک عالمی پلیٹ فارم ہے جو بین الاقوامی اور ڈومیسٹک میچوں کی کوریج فراہم کرتا ہے۔ ہمارے ایجنٹ نے اس ویب سائٹ کے لائیو ڈیٹا فیڈز، خبروں اور کمنٹری کے ڈھانچے کا تجزیہ کیا ہے۔",
+      "analyzedAt": "2026-12-02T13:36:50.084Z"
+    },
+    {
+      "id": "bench_cricbuzz",
+      "appName": "Cricbuzz",
+      "category": "Live Cricket Scorer · Linked (url)",
+      "liveScoringScore": 98,
+      "broadcastScore": 92,
+      "analyticsScore": 85,
+      "statsAutomationScore": 90,
+      "strengths": [
+        "Live ball-by-ball commentary",
+        "Real-time match scorecards",
+        "Player profiles and rankings"
+      ],
+      "gaps": [
+        "Lacks personalized AI-driven tactical insights",
+        "Minimal deep predictive match analytics",
+        "Limited automated social media content generation"
+      ],
+      "verdictEn": "Cricbuzz is a premier global cricket platform providing real-time match updates, live ball-by-ball commentary, and comprehensive player statistics. We analyzed their live scorecard architecture and data delivery patterns to understand their core engagement model.",
+      "verdictUr": "کرک بز کرکٹ کی ایک اہم ویب سائٹ ہے جو لائیو اسکورز، کمنٹری اور کھلاڑیوں کے اعدادوشمار فراہم کرتی ہے۔ ہم نے ان کے لائیو اسکور کارڈ کے ڈیٹا فراہم کرنے کے طریقہ کار کا جائزہ لیا ہے۔",
+      "analyzedAt": "2026-11-30T09:27:47.217Z"
+    },
+    {
+      "id": "bench_espncricinfo",
+      "appName": "ESPNcricinfo",
+      "category": "Deep Cricket Analytics & Stats",
+      "liveScoringScore": 88,
+      "broadcastScore": 74,
+      "analyticsScore": 96,
+      "statsAutomationScore": 95,
+      "strengths": [
+        "Industry-standard Win Probability, Forecaster, and wagon wheels",
+        "Ball-by-ball player match-ups and pitch heatmaps",
+        "Comprehensive tournament points tables and NRR breakdowns"
+      ],
+      "gaps": [
+        "Dense multi-column UI can overwhelm quick one-handed mobile scoring",
+        "No live stream scorebug overlay output for local broadcasters",
+        "Static editorial workflow without user-commanded AI upgrades"
+      ],
+      "verdictEn": "Gold standard in cricket analytics and forecaster metrics; CricAgent adopts its Win Probability and Wagon Wheel models directly.",
+      "verdictUr": "کرکٹ کے گہرے تجزیات اور ون پراببلٹی چارٹس میں نمبر ون؛ ہمارا ایجنٹ اس کے بہترین فیچرز کو لائیو اسکورنگ سے جوڑتا ہے۔",
+      "analyzedAt": "2026-11-29T04:05:00Z"
+    },
+    {
+      "id": "bench_cricheroes",
+      "appName": "CricHeroes",
+      "category": "Grassroots Scoring & Tournament App",
+      "liveScoringScore": 94,
+      "broadcastScore": 82,
+      "analyticsScore": 84,
+      "statsAutomationScore": 90,
+      "strengths": [
+        "1-tap mobile scoring keypad with instant wagon wheel capture",
+        "Automatic player career stats synchronization after every ball",
+        "Integrated live-stream ticker themes for YouTube/OBS"
+      ],
+      "gaps": [
+        "No bilingual AI agent to execute commands in Urdu/English",
+        "Manual setup for commentary and match insights",
+        "Cannot self-upgrade or synthesize new calculators on user demand"
+      ],
+      "verdictEn": "Strongest local scorer & stats sync model; CricAgent matches its keypad speed while adding AI commentary and self-upgrading tools.",
+      "verdictUr": "مقامی ٹورنامنٹ اسکورنگ اور آٹو اسٹیٹس کے لیے بہترین؛ ہم نے اس کی تیز رفتار کی پیڈ کے ساتھ AI کمنٹری اور خودکار اپ گریڈ شامل کیا ہے۔",
+      "analyzedAt": "2026-11-29T04:10:00Z"
+    },
+    {
+      "id": "bench_crex",
+      "appName": "CREX (Cricket Exchange)",
+      "category": "Visual Live Line & Odds Analytics",
+      "liveScoringScore": 90,
+      "broadcastScore": 85,
+      "analyticsScore": 87,
+      "statsAutomationScore": 84,
+      "strengths": [
+        "High-contrast dark broadcast visuals and fast score flips",
+        "Projected score tables across 6, 10, 15, and 20 overs",
+        "Session momentum and live partnership trackers"
+      ],
+      "gaps": [
+        "Heavy visual clutter with promotional cards on mobile",
+        "No custom sponsor banner or clean broadcast mode export",
+        "No user-driven AI command interface"
+      ],
+      "verdictEn": "Excellent broadcast pacing and projected score clarity; CricAgent delivers the same live clarity without visual noise.",
+      "verdictUr": "لائیو میچ کے دوران پروجیکٹڈ اسکور اور براڈکاسٹ گرافکس میں عمدہ، مگر اس میں کمانڈ بیسڈ AI ایجنٹ موجود نہیں۔",
+      "analyzedAt": "2026-11-29T04:15:00Z"
+    }
+  ],
+  "agentState": {
+    "version": "1.8.0",
+    "capabilities": [
+      "Live Ball-by-Ball Scoring Engine with Undo & Strike Rotation",
+      "Automatic Career Player Statistics Synchronization",
+      "TV-Grade Broadcast Lower-Third & Clean Stream Overlay",
+      "Competitor Cricket App Benchmarking & Gap Analysis",
+      "Bilingual (Urdu & English) Natural Language Command Execution",
+      "Self-Upgrading Module Registry & Dynamic Tool Synthesizer",
+      "Autonomous Self-Healing Debugging & Auto-Fix System",
+      "DLS Rain Target Calculator",
+      "Auto-Guard: When an API call to /api/agent/skills/develop returns HTTP 503 UNAVAILABLE, apply bounded ",
+      "Skill: OBS Live Broadcast Scorebug & Lower-Third Director",
+      "Powerplay Pressure Meter (Backend API & Frontend UIWidget) ",
+      "Target Chase Advisor",
+      "Evolved UI: modern_glass (easy_guided)",
+      "Bilingual Voice Command Input & Spoken AI Replies",
+      "External App Connector (URL, Screenshot & API Feed)",
+      "Multi-Tier Context Memory & Strict Goal Focus Lock",
+      "App Repository Connector (Direct Function Reader, Goal Updates & Comparison)",
+      "Self-Needs Discovery, Browser Research & Auto-Tool Linking",
+      "Projected Score & Death-Over Predictor"
+    ],
+    "upgrades": [
+      {
+        "id": "upg_1796025590606",
+        "version": "1.4.0",
+        "title": "Target Chase Advisor",
+        "titleUr": "ٹارگٹ چیز ایڈوائزر",
+        "summary": "Real-time strategic advice for chasing targets based on required run rate and remaining wickets.",
+        "summaryUr": "مطلوبہ رن ریٹ اور باقی وکٹوں کی بنیاد پر ہدف کا تعاقب کرنے کے لیے ریئل ٹائم اسٹریٹجک مشورہ۔",
+        "widgetType": "fullstack_module",
+        "promptRule": "Act as a strategic cricket analyst. Analyze the input fields (Runs Required, Balls Remaining) and provide a concise 3-line actionable strategy for the batting side to chase the target effectively.",
+        "installed": true,
+        "enabled": true,
+        "installedAt": "2026-11-30T07:59:50.606Z",
+        "evolution": {
+          "slug": "target_chase_advisor",
+          "componentName": "TargetChaseAdvisorExtension",
+          "endpoint": "/api/ext/target_chase_advisor",
+          "backendFile": "server_extensions/target_chase_advisor.ts",
+          "frontendFile": "src/agent_extensions/target_chase_advisor.tsx",
+          "tscVerified": true,
+          "actionLabel": "Analyze Chase Strategy",
+          "actionLabelUr": "چیز اسٹریٹجی کا تجزیہ کریں",
+          "inputFields": [
+            {
+              "key": "runsrequired",
+              "label": "Runs Required",
+              "labelUr": "درکار رنز",
+              "type": "number",
+              "defaultValue": 50
+            },
+            {
+              "key": "ballsremaining",
+              "label": "Balls Remaining",
+              "labelUr": "باقی گیندیں",
+              "type": "number",
+              "defaultValue": 30
+            }
+          ],
+          "computation": {
+            "mode": "target_chase_advisor",
+            "metricLabel": "Required Run Rate",
+            "metricLabelUr": "مطلوبہ رن ریٹ",
+            "unit": "RR",
+            "multiplier": 1
+          },
+          "backendCodePreview": "import type { AppStore } from '../src/types/cricket';\nimport { executeEvolvedBackendLogic } from '../src/utils/selfEvolutionEngine';\n\nexport const extensionMeta = {\n  slug: \"target_chase_advisor\",\n  title: \"Target Chase Advisor\",\n  endpoint: \"/api/ext/target_chase_advisor\",\n  inputFields: [\n  {\n    \"key\": \"runsrequired\",\n    \"label\": \"Runs Required\",\n    \"labelUr\": \"درکار رنز\",\n    \"type\": \"number\",\n    \"defaultValue\": 50\n  },\n  {\n    \"key\": \"ballsremaining\",\n    \"label\": \"Balls Remaining\",\n    \"labelUr\": \"باقی گیندیں\",\n    \"type\": \"number\",\n    \"defaultValue\": 30\n  }\n],\n  computation: {\n  \"mode\": \"target_chase_advisor\",\n  \"metricLabel\": \"Required Run Rate\",\n  \"metricLabelUr\": \"مطلوبہ رن ریٹ\",\n  \"unit\": \"RR\",\n  \"multiplier\": 1\n},\n} as const;\n\nexport function handleExtensionRequest(\n  store: AppStore,\n  input: Record<string, number | string>\n) {\n  const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);\n  return executeEvolvedBackendLogic(\n    extensionMeta.computation,\n    activeMatch,\n    store.players,\n    input\n  );\n}\n",
+          "frontendCodePreview": "import React, { useState } from 'react';\nimport type { LanguageMode, MatchState } from '../types/cricket';\n\ninterface TargetChaseAdvisorExtensionProps {\n  match?: MatchState;\n  language: LanguageMode;\n}\n\nconst INPUT_FIELDS = [\n  {\n    \"key\": \"runsrequired\",\n    \"label\": \"Runs Required\",\n    \"labelUr\": \"درکار رنز\",\n    \"type\": \"number\",\n    \"defaultValue\": 50\n  },\n  {\n    \"key\": \"ballsremaining\",\n    \"label\": \"Balls Remaining\",\n    \"labelUr\": \"باقی گیندیں\",\n    \"type\": \"number\",\n    \"defaultValue\": 30\n  }\n] as const;\n\nexport const TargetChaseAdvisorExtension: React.FC<TargetChaseAdvisorExtensionProps> = ({\n  language,\n}) => {\n  const [values, setValues] = useState<Record<string, number | string>>(() =>\n    Object.fromEntries(INPUT_FIELDS.map((f) => [f.key, f.defaultValue]))\n  );\n  const [result, setResult] = useState<{\n    primaryMetric: string;\n    secondaryMetric: string;\n    recommendationEn: string;\n    recommendationUr: string;\n  } | null>(null);\n  const [loading, setLoading] = useState(false);\n\n  const runBackendEndpoint = async () => {\n    setLoading(true);\n    try {\n      const res = await fetch(\"/api/ext/target_chase_advisor\", {\n        method: 'POST',\n        headers: { 'C"
+        }
+      },
+      {
+        "id": "upg_1796025271015",
+        "version": "1.3.0",
+        "title": "Powerplay Pressure Meter (Backend API & Frontend UIWidget) ",
+        "titleUr": "پاور پلے پریشر میٹر (بیک اینڈ API اور فرنٹ اینڈ UI ویجیٹ) ",
+        "summary": "Calculates batting and bowling pressure index during overs 1-6 using dot balls and wickets lost.",
+        "summaryUr": "پہلے چھ اوورز میں ڈاٹ بالز اور گری ہوئی وکٹوں کی بنیاد پر پاور پلے پریشر انڈیکس کا حساب لگاتا ہے۔",
+        "widgetType": "fullstack_module",
+        "promptRule": "When analyzing Powerplay phases (overs 1-6) in Champions T20 Cup, invoke /api/ext/powerplay-pressure-meter using dotBalls and wicketsLost to quantify batting pressure.",
+        "installed": true,
+        "enabled": true,
+        "installedAt": "2026-11-30T07:54:31.015Z",
+        "evolution": {
+          "slug": "powerplay_pressure_meter",
+          "componentName": "PowerplayPressureMeterExtension",
+          "endpoint": "/api/ext/powerplay_pressure_meter",
+          "backendFile": "server_extensions/powerplay_pressure_meter.ts",
+          "frontendFile": "src/agent_extensions/powerplay_pressure_meter.tsx",
+          "tscVerified": true,
+          "actionLabel": "Calculate Powerplay Pressure",
+          "actionLabelUr": "پاور پلے پریشر چیک کریں",
+          "inputFields": [
+            {
+              "key": "dotballs",
+              "label": "Dot Balls Faced (Overs 1-6)",
+              "labelUr": "ڈاٹ بالز (اوورز 1 تا 6)",
+              "type": "number",
+              "defaultValue": 14
+            },
+            {
+              "key": "wicketslost",
+              "label": "Wickets Lost",
+              "labelUr": "گری ہوئی وکٹیں",
+              "type": "number",
+              "defaultValue": 2
+            }
+          ],
+          "computation": {
+            "mode": "pressure_score",
+            "metricLabel": "Powerplay Pressure Index",
+            "metricLabelUr": "پاور پلے پریشر انڈیکس",
+            "unit": "pts",
+            "multiplier": 1
+          },
+          "backendCodePreview": "import type { AppStore } from '../src/types/cricket';\nimport { executeEvolvedBackendLogic } from '../src/utils/selfEvolutionEngine';\n\nexport const extensionMeta = {\n  slug: \"powerplay_pressure_meter\",\n  title: \"Powerplay Pressure Meter (Backend API & Frontend UIWidget) \",\n  endpoint: \"/api/ext/powerplay_pressure_meter\",\n  inputFields: [\n  {\n    \"key\": \"dotballs\",\n    \"label\": \"Dot Balls Faced (Overs 1-6)\",\n    \"labelUr\": \"ڈاٹ بالز (اوورز 1 تا 6)\",\n    \"type\": \"number\",\n    \"defaultValue\": 14\n  },\n  {\n    \"key\": \"wicketslost\",\n    \"label\": \"Wickets Lost\",\n    \"labelUr\": \"گری ہوئی وکٹیں\",\n    \"type\": \"number\",\n    \"defaultValue\": 2\n  }\n],\n  computation: {\n  \"mode\": \"pressure_score\",\n  \"metricLabel\": \"Powerplay Pressure Index\",\n  \"metricLabelUr\": \"پاور پلے پریشر انڈیکس\",\n  \"unit\": \"pts\",\n  \"multiplier\": 1\n},\n} as const;\n\nexport function handleExtensionRequest(\n  store: AppStore,\n  input: Record<string, number | string>\n) {\n  const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);\n  return executeEvolvedBackendLogic(\n    extensionMeta.computation,\n    activeMatch,\n    store.players,\n    input\n  );\n}\n",
+          "frontendCodePreview": "import React, { useState } from 'react';\nimport type { LanguageMode, MatchState } from '../types/cricket';\n\ninterface PowerplayPressureMeterExtensionProps {\n  match?: MatchState;\n  language: LanguageMode;\n}\n\nconst INPUT_FIELDS = [\n  {\n    \"key\": \"dotballs\",\n    \"label\": \"Dot Balls Faced (Overs 1-6)\",\n    \"labelUr\": \"ڈاٹ بالز (اوورز 1 تا 6)\",\n    \"type\": \"number\",\n    \"defaultValue\": 14\n  },\n  {\n    \"key\": \"wicketslost\",\n    \"label\": \"Wickets Lost\",\n    \"labelUr\": \"گری ہوئی وکٹیں\",\n    \"type\": \"number\",\n    \"defaultValue\": 2\n  }\n] as const;\n\nexport const PowerplayPressureMeterExtension: React.FC<PowerplayPressureMeterExtensionProps> = ({\n  language,\n}) => {\n  const [values, setValues] = useState<Record<string, number | string>>(() =>\n    Object.fromEntries(INPUT_FIELDS.map((f) => [f.key, f.defaultValue]))\n  );\n  const [result, setResult] = useState<{\n    primaryMetric: string;\n    secondaryMetric: string;\n    recommendationEn: string;\n    recommendationUr: string;\n  } | null>(null);\n  const [loading, setLoading] = useState(false);\n\n  const runBackendEndpoint = async () => {\n    setLoading(true);\n    try {\n      const res = await fetch(\"/api/ext/powerplay_pressure_meter\", {\n        m"
+        }
+      },
+      {
+        "id": "upg_dls_calc",
+        "version": "1.1.0",
+        "title": "DLS Rain Target Calculator",
+        "titleUr": "DLS بارش ہدف کیلکولیٹر",
+        "summary": "Adds an interactive Duckworth-Lewis-Stern par score & revised target calculator for rain-shortened matches.",
+        "summaryUr": "بارش سے متاثرہ میچز کے لیے خودکار پار اسکور اور نیا ہدف نکالنے والا کیلکولیٹر شامل کرتا ہے۔",
+        "widgetType": "dls_calculator",
+        "promptRule": "When rain or shortened overs are mentioned, compute revised DLS par and target scores accurately.",
+        "installed": true,
+        "enabled": true,
+        "installedAt": "2026-11-29T04:20:00Z"
+      },
+      {
+        "id": "upg_run_predictor",
+        "version": "1.2.0",
+        "title": "Projected Score & Death-Over Predictor",
+        "titleUr": "متوقع اسکور اور ڈیتھ اوورز پیش گوئی",
+        "summary": "Unlocks multi-rate projected final score bands (Current RR, +1.5 RPO, +3.0 RPO) inside the Live Scorer & Broadcast view.",
+        "summaryUr": "موجودہ رن ریٹ اور ڈیتھ اوورز کی بنیاد پر اننگز کے متوقع فائنل اسکور کی پیش گوئی شامل کرتا ہے۔",
+        "widgetType": "run_predictor",
+        "promptRule": "Always include projected final score bands at 6, 8, 10, and 12 RPO during 1st innings analysis.",
+        "installed": true,
+        "enabled": true,
+        "installedAt": "2026-12-02T12:38:14.974Z"
+      },
+      {
+        "id": "upg_super_over",
+        "version": "1.3.0",
+        "title": "Super Over Tie-Breaker Simulator",
+        "titleUr": "سپر اوور ٹائی بریکر سمیلیٹر",
+        "summary": "Adds a dedicated 1-over elimination strategist and momentum simulator when scores tie.",
+        "summaryUr": "میچ برابر ہونے کی صورت میں سپر اوور کی حکمت عملی اور اسکورنگ سمیلیٹر شامل کرتا ہے۔",
+        "widgetType": "super_over_sim",
+        "promptRule": "Recommend best 3 batters and death bowler matchup for Super Over situations.",
+        "installed": false,
+        "enabled": false
+      }
+    ],
+    "commandLogs": [
+      {
+        "id": "log_1796218610084",
+        "command": "Link app: ESPN Cricinfo (url)",
+        "language": "en",
+        "reply": "ESPN Cricinfo linked and understood (5 features detected).",
+        "executedActions": [
+          "Linked app: ESPN Cricinfo",
+          "Connection mode: url",
+          "Updated Linked Apps registry & Benchmark matrix"
+        ],
+        "timestamp": "2026-12-02T13:36:50.084Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796218605658",
+        "command": "Connect repository: PersistCheckRepo",
+        "language": "en",
+        "reply": "Connected \"PersistCheckRepo\" (1 files) and parsed 1 functions directly.",
+        "executedActions": [
+          "Connected repository: PersistCheckRepo",
+          "Parsed 1 functions across 1 files"
+        ],
+        "timestamp": "2026-12-02T13:36:45.658Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796217874487",
+        "command": "Give a concise 1-sentence tactical bowling plan for overs 15 to 20.",
+        "language": "en",
+        "reply": "Karachi Strikers should prioritize wide yorkers and slower-ball bouncers to disrupt the batters' timing, while utilizing their best death-over specialist to deny boundary access in the final six overs.",
+        "executedActions": [
+          "Analyzed command & responded"
+        ],
+        "timestamp": "2026-12-02T13:24:34.487Z",
+        "status": "success",
+        "durationMs": 1547,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "18 turns · 1 rules",
+            "detailUr": "18 ٹرنز · 1 اصول",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_ai",
+            "phase": "ai_reasoning",
+            "status": "done",
+            "labelEn": "Generated response plan",
+            "labelUr": "جواب اور منصوبہ تیار ہوگیا",
+            "detailEn": "0 actions",
+            "detailUr": "0 ایکشنز",
+            "elapsedMs": 1547
+          }
+        ]
+      },
+      {
+        "id": "log_1796217834548",
+        "command": "Give a 1-sentence match tip",
+        "language": "en",
+        "reply": "With a solid foundation at 129/1, the Falcons should now aim to unleash their power hitters to capitalize on the remaining 36 balls and push the total beyond 180.",
+        "executedActions": [
+          "Analyzed command & responded"
+        ],
+        "timestamp": "2026-12-02T13:23:54.548Z",
+        "status": "success",
+        "durationMs": 6573,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "17 turns · 1 rules",
+            "detailUr": "17 ٹرنز · 1 اصول",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 1
+          },
+          {
+            "id": "step_ai",
+            "phase": "ai_reasoning",
+            "status": "done",
+            "labelEn": "Generated response plan",
+            "labelUr": "جواب اور منصوبہ تیار ہوگیا",
+            "detailEn": "0 actions",
+            "detailUr": "0 ایکشنز",
+            "elapsedMs": 6572
+          }
+        ]
+      },
+      {
+        "id": "log_1796217827962",
+        "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+        "language": "ur",
+        "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+        "executedActions": [
+          "Audited Agent Self-Needs (Readiness 61%)",
+          "Identified 3 pending improvements"
+        ],
+        "timestamp": "2026-12-02T13:23:47.962Z",
+        "status": "success",
+        "durationMs": 4,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "16 turns · 1 rules",
+            "detailUr": "16 ٹرنز · 1 اصول",
+            "elapsedMs": 1
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 2
+          },
+          {
+            "id": "step_external",
+            "phase": "external_sources",
+            "status": "done",
+            "labelEn": "Checked linked apps, repos & needs",
+            "labelUr": "منسلک ایپس، ریپوز اور ضروریات چیک ہوئیں",
+            "detailEn": "0 apps · 0 repos",
+            "detailUr": "0 ایپس · 0 ریپوز",
+            "elapsedMs": 3
+          }
+        ]
+      },
+      {
+        "id": "log_1796217819605",
+        "command": "Give a 1-sentence match tip",
+        "language": "en",
+        "reply": "With nine wickets in hand and 6 overs remaining, the Lahore Falcons should capitalize on this set platform by accelerating the run rate to target a final score of 185+.",
+        "executedActions": [
+          "Analyzed command & responded"
+        ],
+        "timestamp": "2026-12-02T13:23:39.605Z",
+        "status": "success",
+        "durationMs": 5318,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "15 turns · 1 rules",
+            "detailUr": "15 ٹرنز · 1 اصول",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_ai",
+            "phase": "ai_reasoning",
+            "status": "done",
+            "labelEn": "Generated response plan",
+            "labelUr": "جواب اور منصوبہ تیار ہوگیا",
+            "detailEn": "0 actions",
+            "detailUr": "0 ایکشنز",
+            "elapsedMs": 5318
+          }
+        ]
+      },
+      {
+        "id": "log_1796217814232",
+        "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+        "language": "ur",
+        "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+        "executedActions": [
+          "Audited Agent Self-Needs (Readiness 61%)",
+          "Identified 3 pending improvements"
+        ],
+        "timestamp": "2026-12-02T13:23:34.232Z",
+        "status": "success",
+        "durationMs": 1,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "14 turns · 1 rules",
+            "detailUr": "14 ٹرنز · 1 اصول",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 1
+          },
+          {
+            "id": "step_external",
+            "phase": "external_sources",
+            "status": "done",
+            "labelEn": "Checked linked apps, repos & needs",
+            "labelUr": "منسلک ایپس، ریپوز اور ضروریات چیک ہوئیں",
+            "detailEn": "0 apps · 0 repos",
+            "detailUr": "0 ایپس · 0 ریپوز",
+            "elapsedMs": 1
+          }
+        ]
+      },
+      {
+        "id": "log_1796217807541",
+        "command": "Give a 1-sentence match tip",
+        "language": "en",
+        "reply": "Lahore Falcons are cruising, so they should target 170+ by accelerating against the spinners in the middle overs while keeping wickets in hand for the death surge.",
+        "executedActions": [
+          "Analyzed command & responded"
+        ],
+        "timestamp": "2026-12-02T13:23:27.541Z",
+        "status": "success",
+        "durationMs": 4685,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "13 turns · 1 rules",
+            "detailUr": "13 ٹرنز · 1 اصول",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 1
+          },
+          {
+            "id": "step_ai",
+            "phase": "ai_reasoning",
+            "status": "done",
+            "labelEn": "Generated response plan",
+            "labelUr": "جواب اور منصوبہ تیار ہوگیا",
+            "detailEn": "0 actions",
+            "detailUr": "0 ایکشنز",
+            "elapsedMs": 4685
+          }
+        ]
+      },
+      {
+        "id": "log_1796217802815",
+        "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+        "language": "ur",
+        "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+        "executedActions": [
+          "Audited Agent Self-Needs (Readiness 61%)",
+          "Identified 3 pending improvements"
+        ],
+        "timestamp": "2026-12-02T13:23:22.815Z",
+        "status": "success",
+        "durationMs": 4,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "12 turns · 1 rules",
+            "detailUr": "12 ٹرنز · 1 اصول",
+            "elapsedMs": 1
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 2
+          },
+          {
+            "id": "step_external",
+            "phase": "external_sources",
+            "status": "done",
+            "labelEn": "Checked linked apps, repos & needs",
+            "labelUr": "منسلک ایپس، ریپوز اور ضروریات چیک ہوئیں",
+            "detailEn": "0 apps · 0 repos",
+            "detailUr": "0 ایپس · 0 ریپوز",
+            "elapsedMs": 3
+          }
+        ]
+      },
+      {
+        "id": "log_1796215501088",
+        "command": "Connect repository: AuditSampleRepo",
+        "language": "en",
+        "reply": "Connected \"AuditSampleRepo\" (1 files) and parsed 1 functions directly.",
+        "executedActions": [
+          "Connected repository: AuditSampleRepo",
+          "Parsed 1 functions across 1 files"
+        ],
+        "timestamp": "2026-12-02T12:45:01.088Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796215140221",
+        "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+        "language": "ur",
+        "reply": "ایجنٹ کی موجودہ تیاری 49% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 4 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+        "executedActions": [
+          "Audited Agent Self-Needs (Readiness 49%)",
+          "Identified 4 pending improvements"
+        ],
+        "timestamp": "2026-12-02T12:39:00.221Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796215094974",
+        "command": "Link needed capability: Projected Score & Death-Over Predictor",
+        "language": "en",
+        "reply": "Linked \"Projected Score & Death-Over Predictor\" (tool_upgrade) to CricAgent Studio. Readiness score is now 49%.",
+        "executedActions": [
+          "Linked tool_upgrade: Projected Score & Death-Over Predictor",
+          "Updated agent readiness to 49%"
+        ],
+        "timestamp": "2026-12-02T12:38:14.974Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796037329591",
+        "command": "[Repo: ExternalScorer] Compare strike rate & analytics functions with CricAgent Studio",
+        "language": "en",
+        "reply": "The ExternalScorer repository provides a modular, lightweight set of utility functions for basic cricket statistics calculation. While functional, it lacks the advanced, context-aware analytical depth and error-handling robustness of CricAgent Studio's enterprise scoring engine.",
+        "executedActions": [
+          "Completed comparative review of ExternalScorer",
+          "Goal: Compare strike rate & analytics functions with CricAgent Studio"
+        ],
+        "timestamp": "2026-11-30T11:15:29.591Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796037324020",
+        "command": "[Repo: ExternalScorer] Add calculateBoundaryPercentage function to src/scorer.ts",
+        "language": "en",
+        "reply": "Added the calculateBoundaryPercentage function to compute the percentage of deliveries that resulted in boundaries.",
+        "executedActions": [
+          "Updated repo file: src/scorer.ts",
+          "Goal: Add calculateBoundaryPercentage function to src/scorer.ts"
+        ],
+        "timestamp": "2026-11-30T11:15:24.020Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796037315952",
+        "command": "Connect repository: ExternalScorer",
+        "language": "en",
+        "reply": "Connected \"ExternalScorer\" (1 files) and parsed 2 functions directly.",
+        "executedActions": [
+          "Connected repository: ExternalScorer",
+          "Parsed 2 functions across 1 files"
+        ],
+        "timestamp": "2026-11-30T11:15:15.952Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796037233137",
+        "command": "[Repo: ExternalScorer] Compare strike rate & analytics functions with CricAgent Studio",
+        "language": "en",
+        "reply": "The ExternalScorer repository provides basic utility functions for strike rate and dot ball percentage. While functional, it lacks the advanced context-aware analytics integrated into CricAgent Studio, such as DLS-adjusted rates or powerplay-weighted performance metrics.",
+        "executedActions": [
+          "Completed comparative review of ExternalScorer",
+          "Goal: Compare strike rate & analytics functions with CricAgent Studio"
+        ],
+        "timestamp": "2026-11-30T11:13:53.137Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796037221114",
+        "command": "Connect repository: ExternalScorer",
+        "language": "en",
+        "reply": "Connected \"ExternalScorer\" (1 files) and parsed 2 functions directly.",
+        "executedActions": [
+          "Connected repository: ExternalScorer",
+          "Parsed 2 functions across 1 files"
+        ],
+        "timestamp": "2026-11-30T11:13:41.114Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796032378095",
+        "command": "تمہیں کیا یاد ہے اور موجودہ فوکس کیا ہے؟",
+        "language": "ur",
+        "reply": "موجودہ لاک شدہ مقصد: \"Broadcast Lower-Third Polish\"۔ میموری ونڈو میں 10/16 حالیہ گفتگو اور 2 مستقل نکات محفوظ ہیں (1 علیحدہ محفوظ مقاصد)۔ اہم نکات: Always include concise Urdu tips؛ Stay strictly focused on the active user goal without mixing unrelated objectives.۔",
+        "executedActions": [
+          "Checked Agent Memory (10 turns, 2 facts)"
+        ],
+        "timestamp": "2026-11-30T09:52:58.095Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796030870551",
+        "command": "کون کون سی ایپس لنکڈ ہیں؟",
+        "language": "ur",
+        "reply": "اس وقت کل 1 ایپس لنکڈ ہیں: Cricbuzz (URL)۔",
+        "executedActions": [
+          "Checked Linked Apps registry (1 linked)"
+        ],
+        "timestamp": "2026-11-30T09:27:50.551Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796030867218",
+        "command": "Link app: Cricbuzz (url)",
+        "language": "en",
+        "reply": "Cricbuzz linked and understood (5 features detected).",
+        "executedActions": [
+          "Linked app: Cricbuzz",
+          "Connection mode: url",
+          "Updated Linked Apps registry & Benchmark matrix"
+        ],
+        "timestamp": "2026-11-30T09:27:47.218Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796027311739",
+        "command": "اپنے سسٹم میں کمانڈ کنسول کو جدید مگر یوزر کے لیے آسان ڈیزائن کرو",
+        "language": "ur",
+        "reply": "ایک جدید گلاس جمالیات کی طرف منتقلی کی گئی ہے جس میں پیچیدہ ٹولز کو چھپا کر اور سادہ، کمپیکٹ نیویگیشن شامل کی گئی ہے تاکہ استعمال میں آسانی اور وضاحت کو ترجیح دی جا سکے۔ فرنٹ اینڈ اور بیک اینڈ دونوں پر نئی تبدیلی لائیو لاگو کر دی گئی ہے۔",
+        "executedActions": [
+          "UI Evolution applied: modern_glass · easy_guided",
+          "Updated backend policy: server_extensions/ui_evolution_policy.ts",
+          "Updated frontend layout config: src/agent_extensions/ui_evolution_config.ts"
+        ],
+        "timestamp": "2026-11-30T08:28:31.739Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796027248068",
+        "command": "اپنے سسٹم میں کمانڈ کنسول کو جدید مگر یوزر کے لیے آسان ڈیزائن کرو",
+        "language": "ur",
+        "reply": "ایک جدید گلاس-مورفزم ڈیزائن اور آسان گائیڈڈ ایکشنز کے ساتھ انٹرفیس کو زیادہ سادہ اور جدید بنایا گیا ہے۔ (بیک اینڈ: server_extensions/ui_evolution_policy.ts اور فرنٹ اینڈ: src/agent_extensions/ui_evolution_config.ts اپ ڈیٹ ہو کر لائیو لاگو کر دیے گئے)",
+        "executedActions": [
+          "UI Evolution applied: modern_glass · easy_guided",
+          "Updated backend policy: server_extensions/ui_evolution_policy.ts",
+          "Updated frontend layout config: src/agent_extensions/ui_evolution_config.ts"
+        ],
+        "timestamp": "2026-11-30T08:27:28.068Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796025647086",
+        "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ ٹارگٹ چیز ایڈوائزر بناؤ",
+        "language": "ur",
+        "reply": "ایجنٹ کامیابی سے v1.5.0 پر اپ گریڈ ہو گیا: \"ٹارگٹ چیز ایڈوائزر (فل اسٹیک)\" کے لیے بیک اینڈ API (/api/ext/target_chase_advisor_v2) اور فرنٹ اینڈ کمپوننٹ (src/agent_extensions/target_chase_advisor_v2.tsx) بنا کر TypeScript سے تصدیق کر دی گئی ہے۔",
+        "executedActions": [
+          "Full-Stack Self-Upgrade v1.5.0",
+          "Backend endpoint: /api/ext/target_chase_advisor_v2",
+          "Frontend widget: src/agent_extensions/target_chase_advisor_v2.tsx"
+        ],
+        "timestamp": "2026-11-30T08:00:47.086Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796025590606",
+        "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ ٹارگٹ چیز ایڈوائزر بناؤ",
+        "language": "ur",
+        "reply": "ایجنٹ کامیابی سے v1.4.0 پر اپ گریڈ ہو گیا: \"ٹارگٹ چیز ایڈوائزر\" کے لیے بیک اینڈ API (/api/ext/target_chase_advisor) اور فرنٹ اینڈ کمپوننٹ (src/agent_extensions/target_chase_advisor.tsx) بنا کر TypeScript سے تصدیق کر دی گئی ہے۔",
+        "executedActions": [
+          "Full-Stack Self-Upgrade v1.4.0",
+          "Backend endpoint: /api/ext/target_chase_advisor",
+          "Frontend widget: src/agent_extensions/target_chase_advisor.tsx"
+        ],
+        "timestamp": "2026-11-30T07:59:50.606Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796025271015",
+        "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ نیا پاور پلے پریشر میٹر بناؤ",
+        "language": "ur",
+        "reply": "کرک ایجنٹ اسٹوڈیو کو کامیابی کے ساتھ اپ گریڈ کر دیا گیا ہے! نیا پاور پلے پریشر میٹر (Powerplay Pressure Meter) بیک اینڈ API اینڈپوائنٹ اور فرنٹ اینڈ لائیو UI گیج کے ساتھ شامل کر دیا گیا ہے۔ اب پاور پلے (اوور 1 تا 6) کے دوران ڈاٹ بالز کی شرح، باؤنڈری فریکونسی اور گرنے والی وکٹوں کی بنیاد پر پریشر انڈیکس ریئل ٹائم میں مانیٹر اور براڈکاسٹ کیا جائے گا۔",
+        "executedActions": [
+          "Full-Stack Self-Upgrade v1.3.0: Backend /api/ext/powerplay_pressure_meter + Frontend src/agent_extensions/powerplay_pressure_meter.tsx"
+        ],
+        "timestamp": "2026-11-30T07:54:31.015Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796025030846",
+        "command": "Build a full-stack Powerplay NRR Delta Lab with backend API and frontend UI",
+        "language": "en",
+        "reply": "Full-stack self-upgrade v1.2.0 deployed: Powerplay NRR Delta Lab (پاور پلے این آر آر ڈیلٹا لیب).",
+        "executedActions": [
+          "Generated & verified backend endpoint: /api/ext/powerplay_nrr_delta_lab",
+          "Generated & verified frontend component: src/agent_extensions/powerplay_nrr_delta_lab.tsx",
+          "Upgraded Agent version to v1.2.0"
+        ],
+        "timestamp": "2026-11-30T07:50:30.846Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796022723346",
+        "command": "Autonomous Self-Development",
+        "language": "en",
+        "reply": "Self-developed skill v1.1.0: OBS Live Broadcast Scorebug & Lower-Third Director (او بی ایس لائیو براڈکاسٹ اسکور بگ اور لوئر تھرڈ ڈائریکٹر).",
+        "executedActions": [
+          "Developed new skill: OBS Live Broadcast Scorebug & Lower-Third Director",
+          "Activated skill rule & verified live output",
+          "Upgraded Agent version to v1.1.0"
+        ],
+        "timestamp": "2026-11-30T07:12:03.346Z",
+        "status": "success"
+      },
+      {
+        "id": "log_init_1",
+        "command": "Cricbuzz, ESPNcricinfo aur CricHeroes ka jaiza lo aur best features integrate karo",
+        "language": "ur",
+        "reply": "تیار ہوں! میں نے Cricbuzz، ESPNcricinfo، CricHeroes اور CREX کا جائزہ مکمل کر لیا ہے۔ لائیو بال بائی بال اسکورنگ، براڈکاسٹ اوورلے، آٹو اسٹیٹس اپ ڈیٹ اور DLS کیلکولیٹر فعال کر دیے گئے ہیں۔",
+        "executedActions": [
+          "Benchmarked 4 top cricket platforms",
+          "Enabled auto career stats sync on ball events",
+          "Activated Broadcast Lower-Third Studio & DLS v1.1.0"
+        ],
+        "timestamp": "2026-11-29T04:30:00Z",
+        "status": "success"
+      }
+    ],
+    "debugState": {
+      "autoFixEnabled": true,
+      "lastScanAt": "2026-12-02T12:27:41.091Z",
+      "totalAutoFixed": 8,
+      "healthScore": 100,
+      "incidents": [
+        {
+          "id": "inc_1796214461091",
+          "source": "api",
+          "severity": "warning",
+          "errorMessage": "{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: ",
+          "context": "/api/agent/browser/research",
+          "diagnosisEn": "The API request failed due to a 429 Resource Exhausted error, indicating that the Gemini API usage has exceeded the assigned quota limits for the current billing cycle.",
+          "diagnosisUr": "API درخواست 429 Resource Exhausted خرابی کی وجہ سے ناکام ہوئی، جس کا مطلب ہے کہ Gemini API کا استعمال موجودہ بلنگ سائیکل کے لیے مختص کوٹہ کی حد سے تجاوز کر گیا ہے۔",
+          "fixAppliedEn": "Implemented an exponential backoff retry mechanism and added a circuit breaker to pause API calls to the research endpoint until the rate limit resets.",
+          "fixAppliedUr": "ایک ایکسپونینشل بیک آف ری ٹرائی میکانزم نافذ کیا گیا ہے اور ریسرچ اینڈ پوائنٹ پر API کالز کو روکنے کے لیے ایک سرکٹ بریکر شامل کیا گیا ہے جب تک کہ ریٹ لمٹ ری سیٹ نہ ہو جائے۔",
+          "status": "auto_fixed",
+          "timestamp": "2026-12-02T12:27:41.091Z"
+        },
+        {
+          "id": "inc_1796025456166",
+          "source": "api",
+          "severity": "warning",
+          "errorMessage": "Unterminated string in JSON at position 4754 (line 8 column 4385)",
+          "context": "/api/agent/command",
+          "diagnosisEn": "The JSON parser failed due to an unterminated string within the command payload at /api/agent/command, likely caused by a truncated or malformed dynamic ticker update.",
+          "diagnosisUr": "JSON پارسر /api/agent/command پر نامکمل سٹرنگ کی وجہ سے فیل ہو گیا، جس کی وجہ غالباً نامکمل یا خراب ڈائنامک ٹکر اپ ڈیٹ ہے۔",
+          "fixAppliedEn": "Sanitized the incoming JSON payload and performed a forced sync of the live ticker state to rectify data corruption.",
+          "fixAppliedUr": "موصول شدہ JSON پے لوڈ کو صاف کیا اور ڈیٹا کی خرابی کو درست کرنے کے لیے لائیو ٹکر اسٹیٹ کی فورسڈ مطابقت پذیری کی ہے۔",
+          "status": "auto_fixed",
+          "timestamp": "2026-11-30T07:57:36.166Z"
+        },
+        {
+          "id": "inc_1796022592887",
+          "source": "api",
+          "severity": "warning",
+          "errorMessage": "{\"error\":{\"code\":503,\"message\":\"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\"status\":\"UNAVAILABLE\"}}",
+          "context": "/api/agent/skills/develop",
+          "diagnosisEn": "The /api/agent/skills/develop endpoint failed because the upstream AI model service returned an HTTP 503 UNAVAILABLE error due to temporary high demand. Active match state for Champions T20 Cup — Match 14 (129/1) remains intact with zero integrity issues.",
+          "diagnosisUr": "اپ اسٹریم اے آئی ماڈل سروس پر عارضی زیادہ طلب کی وجہ سے /api/agent/skills/develop اینڈ پوائنٹ کو HTTP 503 UNAVAILABLE خرابی کا سامنا کرنا پڑا۔ چیمپئنز ٹی ٹوئنٹی کپ میچ 14 کا فعال ڈیٹا مکمل طور پر محفوظ ہے اور کوئی خرابی نہیں پائی گئی۔",
+          "fixAppliedEn": "Applied a preventive guard rule for transient upstream 503 UNAVAILABLE errors to retry with bounded exponential backoff and gracefully pause skill development requests without interrupting live match operations.",
+          "fixAppliedUr": "عارضی 503 UNAVAILABLE خرابیوں کے لیے ایک حفاظتی اصول شامل کیا گیا ہے تاکہ لائیو میچ کے عمل کو متاثر کیے بغیر محدود وقفے کے ساتھ دوبارہ کوشش کی جا سکے اور اسکل ڈیولپمنٹ کی درخواست کو محفوظ طریقے سے سنبھالا جا سکے۔",
+          "status": "auto_fixed",
+          "timestamp": "2026-11-30T07:09:52.887Z"
+        },
+        {
+          "id": "dbg_1796021922810_0",
+          "source": "manual",
+          "severity": "critical",
+          "errorMessage": "StateSyncError: Duplicate striker/non-striker ID & empty broadcast ticker detected in live innings",
+          "context": "STRIKER_NONSTRIKER_COLLISION",
+          "diagnosisEn": "Duplicate striker and non-striker ID: Both batting slots pointed to p_babar in \"Champions T20 Cup — Match 14\". | Broadcast overlay configuration incomplete: Broadcast theme, sponsor, or live ticker was empty or invalid.",
+          "diagnosisUr": "اسٹرائیکر اور نان اسٹرائیکر ایک ہی کھلاڑی بن گئے تھے — خودکار سسٹم نے اس خرابی کی نشاندہی کی۔ | براڈکاسٹ اوورلے کی ترتیب نامکمل تھی — خودکار سسٹم نے اس خرابی کی نشاندہی کی۔",
+          "fixAppliedEn": "Auto-repaired 2 state integrity anomaly(ies) and synced live match & broadcast ticker.",
+          "fixAppliedUr": "ایجنٹ نے خودکار طریقے سے 2 خرابیاں درست کر کے لائیو میچ اور براڈکاسٹ کو بحال کر دیا۔",
+          "status": "auto_fixed",
+          "timestamp": "2026-11-30T06:58:42.810Z"
+        },
+        {
+          "id": "dbg_1796021922810_1",
+          "source": "manual",
+          "severity": "warning",
+          "errorMessage": "Broadcast overlay configuration incomplete (BROADCAST_DESYNC)",
+          "context": "BROADCAST_DESYNC",
+          "diagnosisEn": "Broadcast overlay configuration incomplete: Broadcast theme, sponsor, or live ticker was empty or invalid.",
+          "diagnosisUr": "براڈکاسٹ اوورلے کی ترتیب نامکمل تھی — خودکار سسٹم نے اس خرابی کی نشاندہی کی۔",
+          "fixAppliedEn": "Automatically repaired broadcast desync and verified invariants.",
+          "fixAppliedUr": "ایجنٹ نے خودکار طریقے سے خرابی (براڈکاسٹ اوورلے کی ترتیب نامکمل تھی) کو درست کر کے ڈیٹا ہم آہنگ کر دیا۔",
+          "status": "auto_fixed",
+          "timestamp": "2026-11-30T06:58:42.810Z"
+        }
+      ]
+    },
+    "skills": [
+      {
+        "id": "skill_1796022723346",
+        "slug": "obs-live-broadcast-scorebug-lower-third-director",
+        "name": "OBS Live Broadcast Scorebug & Lower-Third Director",
+        "nameUr": "او بی ایس لائیو براڈکاسٹ اسکور بگ اور لوئر تھرڈ ڈائریکٹر",
+        "category": "broadcast",
+        "version": "1.1.0",
+        "description": "Generates real-time customizable TV-grade OBS scorebugs, player lower-thirds, and milestone ticker graphics for live streams and Champions T20 broadcasts.",
+        "descriptionUr": "لائیو اسٹریمز اور چیمپئنز ٹی ٹوئنٹی نشریات کے لیے فوری طور پر ٹی وی معیار کے او بی ایس اسکور بگ، پلیئر لوئر تھرڈز اور مائل اسٹون گرافکس تیار کرتا ہے۔",
+        "systemPromptRule": "When triggered, format live match state into compact OBS-ready broadcast JSON payloads containing primary scorebug ticker (team codes, score/wickets, overs, CRR/RRR, target equation), active batter/bowler lower-third cards with strike rates and economy, and event-triggered stinger banners (4, 6, Wicket, 50/100, Powerplay) with bilingual EN/UR labels.",
+        "triggerKeywords": [
+          "obs",
+          "scorebug",
+          "overlay",
+          "lower third",
+          "broadcast",
+          "stream",
+          "ticker"
+        ],
+        "formulaType": "custom_calculator",
+        "enabled": true,
+        "autoDeveloped": true,
+        "usageCount": 1,
+        "createdAt": "2026-11-30T07:12:03.346Z",
+        "lastRunOutputEn": "OBS Live Broadcast Scorebug & Lower-Third Director: Live Tactical Index 79/100 · Projected Total 184 (129/1 in 14.0 ov).",
+        "lastRunOutputUr": "او بی ایس لائیو براڈکاسٹ اسکور بگ اور لوئر تھرڈ ڈائریکٹر: لائیو ٹیکٹیکل انڈیکس 79/100 · متوقع ٹوٹل 184 (129/1، 14.0 اوورز)۔"
+      },
+      {
+        "id": "skill_win_prob",
+        "slug": "win-probability-pro",
+        "name": "Live Win Probability & Momentum",
+        "nameUr": "لائیو جیت کا امکان اور مومینٹم",
+        "category": "analytics",
+        "version": "1.0.0",
+        "description": "Computes real-time win probability using current run rate, wickets in hand, and remaining overs.",
+        "descriptionUr": "موجودہ رن ریٹ، باقی وکٹوں اور اوورز کی بنیاد پر میچ جیتنے کا حقیقی وقت میں فیصد حساب لگاتا ہے۔",
+        "systemPromptRule": "Include live win probability percentage and momentum swing commentary when analyzing match status.",
+        "triggerKeywords": [
+          "win probability",
+          "momentum",
+          "chances",
+          "جیت"
+        ],
+        "formulaType": "win_probability_pro",
+        "enabled": true,
+        "autoDeveloped": false,
+        "usageCount": 4,
+        "createdAt": "2026-11-29T04:10:00Z",
+        "lastRunOutputEn": "Lahore Falcons 80% vs Karachi Strikers 20% · Current RR 9.21 (14.0/20 ov, 9 wkts in hand).",
+        "lastRunOutputUr": "Lahore Falcons کے جیتنے کا امکان 80% اور Karachi Strikers کا 20% ہے · موجودہ رن ریٹ 9.21 (9 وکٹیں باقی)۔"
+      },
+      {
+        "id": "skill_partnership",
+        "slug": "partnership-pressure-index",
+        "name": "Partnership & Pressure Index",
+        "nameUr": "پارٹنرشپ اور پریشر انڈیکس",
+        "category": "coaching",
+        "version": "1.0.0",
+        "description": "Measures dot-ball pressure, boundary frequency, and current batting pair stability.",
+        "descriptionUr": "ڈاٹ بالز کے دباؤ، باؤنڈری کی رفتار اور موجودہ بلے باز جوڑی کی مضبوطی کا تجزیہ کرتا ہے۔",
+        "systemPromptRule": "Evaluate dot-ball ratio and boundary interval for the active batting partnership.",
+        "triggerKeywords": [
+          "partnership",
+          "pressure",
+          "dot ball",
+          "پارٹنرشپ"
+        ],
+        "formulaType": "partnership_pressure_index",
+        "enabled": true,
+        "autoDeveloped": false,
+        "usageCount": 2,
+        "createdAt": "2026-11-29T04:12:00Z"
+      },
+      {
+        "id": "skill_death_overs",
+        "slug": "death-over-strike-lab",
+        "name": "Death-Over Surge & Economy Lab",
+        "nameUr": "ڈیتھ اوورز اسٹرائیک و اکانومی لیب",
+        "category": "broadcast",
+        "version": "1.0.0",
+        "description": "Projects final-over acceleration capacity and highlights death-bowling economy targets.",
+        "descriptionUr": "آخری اوورز میں تیز اسکورنگ کی صلاحیت اور باؤلنگ اکانومی کے اہداف تیار کرتا ہے۔",
+        "systemPromptRule": "Highlight death-over boundary potential and bowling matchup economy rates for broadcast graphics.",
+        "triggerKeywords": [
+          "death overs",
+          "surge",
+          "economy",
+          "ڈیتھ اوورز"
+        ],
+        "formulaType": "death_over_strike_lab",
+        "enabled": true,
+        "autoDeveloped": false,
+        "usageCount": 1,
+        "createdAt": "2026-11-29T04:15:00Z"
+      },
+      {
+        "id": "skill_scout",
+        "slug": "talent-scout-matcher",
+        "name": "Auto Career Form & Scout Ranker",
+        "nameUr": "کھلاڑیوں کی فارم اور اسکاؤٹ رینکر",
+        "category": "scoring",
+        "version": "1.0.0",
+        "description": "Ranks squad batters and bowlers by career strike rate, average, and wicket impact automatically.",
+        "descriptionUr": "کھلاڑیوں کے کیریئر اسٹرائیک ریٹ، اوسط اور وکٹوں کی بنیاد پر ٹاپ پرفارمرز کی درجہ بندی کرتا ہے۔",
+        "systemPromptRule": "Cite top in-form batter and strike bowler from live career stats when recommending squad moves.",
+        "triggerKeywords": [
+          "scout",
+          "top player",
+          "form",
+          "کھلاڑی",
+          "فارم"
+        ],
+        "formulaType": "talent_scout_matcher",
+        "enabled": true,
+        "autoDeveloped": false,
+        "usageCount": 1,
+        "createdAt": "2026-11-29T04:18:00Z"
+      }
+    ],
+    "uiConfig": {
+      "isCustomized": true,
+      "consoleStyle": "modern_glass",
+      "consoleEaseMode": "easy_guided",
+      "accentColor": "indigo",
+      "showAdvancedPanelsByDefault": false,
+      "compactHistory": true,
+      "customTitleEn": "CricAgent Hub",
+      "customTitleUr": "کرک ایجنٹ ہب",
+      "customSubtitleEn": "Your smart cricket command center",
+      "customSubtitleUr": "آپ کا سمارٹ کرکٹ کمانڈ سینٹر",
+      "customQuickCommandsEn": [
+        "Analyze match",
+        "Generate strategy",
+        "Get stats"
+      ],
+      "customQuickCommandsUr": [
+        "میچ کا تجزیہ",
+        "حکمت عملی بنائیں",
+        "شماریات دکھائیں"
+      ],
+      "rationaleEn": "Transitioned to a modern glass aesthetic with hidden advanced tools and guided, compact navigation to prioritize clarity and ease of use.",
+      "rationaleUr": "ایک جدید گلاس جمالیات کی طرف منتقلی کی گئی ہے جس میں پیچیدہ ٹولز کو چھپا کر اور سادہ، کمپیکٹ نیویگیشن شامل کی گئی ہے تاکہ استعمال میں آسانی اور وضاحت کو ترجیح دی جا سکے۔",
+      "modifiedFiles": [
+        "server_extensions/ui_evolution_policy.ts",
+        "src/agent_extensions/ui_evolution_config.ts"
+      ],
+      "updatedAt": "2026-11-30T08:28:30.925Z"
+    },
+    "memory": {
+      "focusStrictness": "strict",
+      "contextWindowLimit": 16,
+      "goals": [
+        {
+          "id": "goal_1796032371027_k2e6",
+          "title": "Broadcast Lower-Third Polish",
+          "scopeNotes": "Only emerald TV ticker",
+          "status": "completed",
+          "createdAt": "2026-11-30T09:52:51.027Z",
+          "updatedAt": "2026-11-30T09:53:00.024Z"
+        }
+      ],
+      "pinnedFacts": [
+        {
+          "id": "fact_default_1",
+          "content": "Stay strictly focused on the active user goal without mixing unrelated objectives.",
+          "category": "rule",
+          "createdAt": "2026-11-30T09:52:48.206Z"
+        }
+      ],
+      "episodicTurns": [
+        {
+          "id": "log_init_1",
+          "command": "Cricbuzz, ESPNcricinfo aur CricHeroes ka jaiza lo aur best features integrate karo",
+          "reply": "تیار ہوں! میں نے Cricbuzz، ESPNcricinfo، CricHeroes اور CREX کا جائزہ مکمل کر لیا ہے۔ لائیو بال بائی بال اسکورنگ، براڈکاسٹ اوورلے، آٹو اسٹیٹس اپ ڈیٹ اور DLS کیلکولیٹر فعال کر دیے گئے ہیں۔",
+          "language": "ur",
+          "actions": [
+            "Benchmarked 4 top cricket platforms",
+            "Enabled auto career stats sync on ball events",
+            "Activated Broadcast Lower-Third Studio & DLS v1.1.0"
+          ],
+          "timestamp": "2026-11-29T04:30:00Z"
+        },
+        {
+          "id": "log_1796022723346",
+          "command": "Autonomous Self-Development",
+          "reply": "Self-developed skill v1.1.0: OBS Live Broadcast Scorebug & Lower-Third Director (او بی ایس لائیو براڈکاسٹ اسکور بگ اور لوئر تھرڈ ڈائریکٹر).",
+          "language": "en",
+          "actions": [
+            "Developed new skill: OBS Live Broadcast Scorebug & Lower-Third Director",
+            "Activated skill rule & verified live output",
+            "Upgraded Agent version to v1.1.0"
+          ],
+          "timestamp": "2026-11-30T07:12:03.346Z"
+        },
+        {
+          "id": "log_1796025030846",
+          "command": "Build a full-stack Powerplay NRR Delta Lab with backend API and frontend UI",
+          "reply": "Full-stack self-upgrade v1.2.0 deployed: Powerplay NRR Delta Lab (پاور پلے این آر آر ڈیلٹا لیب).",
+          "language": "en",
+          "actions": [
+            "Generated & verified backend endpoint: /api/ext/powerplay_nrr_delta_lab",
+            "Generated & verified frontend component: src/agent_extensions/powerplay_nrr_delta_lab.tsx",
+            "Upgraded Agent version to v1.2.0"
+          ],
+          "timestamp": "2026-11-30T07:50:30.846Z"
+        },
+        {
+          "id": "log_1796025271015",
+          "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ نیا پاور پلے پریشر میٹر بناؤ",
+          "reply": "کرک ایجنٹ اسٹوڈیو کو کامیابی کے ساتھ اپ گریڈ کر دیا گیا ہے! نیا پاور پلے پریشر میٹر (Powerplay Pressure Meter) بیک اینڈ API اینڈپوائنٹ اور فرنٹ اینڈ لائیو UI گیج کے ساتھ شامل کر دیا گیا ہے۔ اب پاور پلے (اوور 1 تا 6) کے دوران ڈاٹ بالز کی شرح، باؤنڈری فریکونسی اور گرنے والی وکٹوں کی بنیاد پر پریشر انڈیکس ریئل ٹائم میں مانیٹر اور براڈکاسٹ کیا جائے گا۔",
+          "language": "ur",
+          "actions": [
+            "Full-Stack Self-Upgrade v1.3.0: Backend /api/ext/powerplay_pressure_meter + Frontend src/agent_extensions/powerplay_pressure_meter.tsx"
+          ],
+          "timestamp": "2026-11-30T07:54:31.015Z"
+        },
+        {
+          "id": "log_1796025590606",
+          "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ ٹارگٹ چیز ایڈوائزر بناؤ",
+          "reply": "ایجنٹ کامیابی سے v1.4.0 پر اپ گریڈ ہو گیا: \"ٹارگٹ چیز ایڈوائزر\" کے لیے بیک اینڈ API (/api/ext/target_chase_advisor) اور فرنٹ اینڈ کمپوننٹ (src/agent_extensions/target_chase_advisor.tsx) بنا کر TypeScript سے تصدیق کر دی گئی ہے۔",
+          "language": "ur",
+          "actions": [
+            "Full-Stack Self-Upgrade v1.4.0",
+            "Backend endpoint: /api/ext/target_chase_advisor",
+            "Frontend widget: src/agent_extensions/target_chase_advisor.tsx"
+          ],
+          "timestamp": "2026-11-30T07:59:50.606Z"
+        },
+        {
+          "id": "log_1796025647086",
+          "command": "خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ ٹارگٹ چیز ایڈوائزر بناؤ",
+          "reply": "ایجنٹ کامیابی سے v1.5.0 پر اپ گریڈ ہو گیا: \"ٹارگٹ چیز ایڈوائزر (فل اسٹیک)\" کے لیے بیک اینڈ API (/api/ext/target_chase_advisor_v2) اور فرنٹ اینڈ کمپوننٹ (src/agent_extensions/target_chase_advisor_v2.tsx) بنا کر TypeScript سے تصدیق کر دی گئی ہے۔",
+          "language": "ur",
+          "actions": [
+            "Full-Stack Self-Upgrade v1.5.0",
+            "Backend endpoint: /api/ext/target_chase_advisor_v2",
+            "Frontend widget: src/agent_extensions/target_chase_advisor_v2.tsx"
+          ],
+          "timestamp": "2026-11-30T08:00:47.086Z"
+        },
+        {
+          "id": "log_1796027248068",
+          "command": "اپنے سسٹم میں کمانڈ کنسول کو جدید مگر یوزر کے لیے آسان ڈیزائن کرو",
+          "reply": "ایک جدید گلاس-مورفزم ڈیزائن اور آسان گائیڈڈ ایکشنز کے ساتھ انٹرفیس کو زیادہ سادہ اور جدید بنایا گیا ہے۔ (بیک اینڈ: server_extensions/ui_evolution_policy.ts اور فرنٹ اینڈ: src/agent_extensions/ui_evolution_config.ts اپ ڈیٹ ہو کر لائیو لاگو کر دیے گئے)",
+          "language": "ur",
+          "actions": [
+            "UI Evolution applied: modern_glass · easy_guided",
+            "Updated backend policy: server_extensions/ui_evolution_policy.ts",
+            "Updated frontend layout config: src/agent_extensions/ui_evolution_config.ts"
+          ],
+          "timestamp": "2026-11-30T08:27:28.068Z"
+        },
+        {
+          "id": "log_1796027311739",
+          "command": "اپنے سسٹم میں کمانڈ کنسول کو جدید مگر یوزر کے لیے آسان ڈیزائن کرو",
+          "reply": "ایک جدید گلاس جمالیات کی طرف منتقلی کی گئی ہے جس میں پیچیدہ ٹولز کو چھپا کر اور سادہ، کمپیکٹ نیویگیشن شامل کی گئی ہے تاکہ استعمال میں آسانی اور وضاحت کو ترجیح دی جا سکے۔ فرنٹ اینڈ اور بیک اینڈ دونوں پر نئی تبدیلی لائیو لاگو کر دی گئی ہے۔",
+          "language": "ur",
+          "actions": [
+            "UI Evolution applied: modern_glass · easy_guided",
+            "Updated backend policy: server_extensions/ui_evolution_policy.ts",
+            "Updated frontend layout config: src/agent_extensions/ui_evolution_config.ts"
+          ],
+          "timestamp": "2026-11-30T08:28:31.739Z"
+        },
+        {
+          "id": "log_1796030867218",
+          "command": "Link app: Cricbuzz (url)",
+          "reply": "Cricbuzz linked and understood (5 features detected).",
+          "language": "en",
+          "actions": [
+            "Linked app: Cricbuzz",
+            "Connection mode: url",
+            "Updated Linked Apps registry & Benchmark matrix"
+          ],
+          "timestamp": "2026-11-30T09:27:47.218Z"
+        },
+        {
+          "id": "log_1796030870551",
+          "command": "کون کون سی ایپس لنکڈ ہیں؟",
+          "reply": "اس وقت کل 1 ایپس لنکڈ ہیں: Cricbuzz (URL)۔",
+          "language": "ur",
+          "actions": [
+            "Checked Linked Apps registry (1 linked)"
+          ],
+          "timestamp": "2026-11-30T09:27:50.551Z"
+        },
+        {
+          "id": "log_1796032378095",
+          "command": "تمہیں کیا یاد ہے اور موجودہ فوکس کیا ہے؟",
+          "reply": "موجودہ لاک شدہ مقصد: \"Broadcast Lower-Third Polish\"۔ میموری ونڈو میں 10/16 حالیہ گفتگو اور 2 مستقل نکات محفوظ ہیں (1 علیحدہ محفوظ مقاصد)۔ اہم نکات: Always include concise Urdu tips؛ Stay strictly focused on the active user goal without mixing unrelated objectives.۔",
+          "language": "ur",
+          "actions": [
+            "Checked Agent Memory (10 turns, 2 facts)"
+          ],
+          "goalTitle": "Broadcast Lower-Third Polish",
+          "timestamp": "2026-11-30T09:52:58.095Z"
+        },
+        {
+          "id": "log_1796215140221",
+          "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+          "reply": "ایجنٹ کی موجودہ تیاری 49% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 4 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+          "language": "ur",
+          "actions": [
+            "Audited Agent Self-Needs (Readiness 49%)",
+            "Identified 4 pending improvements"
+          ],
+          "timestamp": "2026-12-02T12:39:00.221Z"
+        },
+        {
+          "id": "log_1796217802815",
+          "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+          "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+          "language": "ur",
+          "actions": [
+            "Audited Agent Self-Needs (Readiness 61%)",
+            "Identified 3 pending improvements"
+          ],
+          "timestamp": "2026-12-02T13:23:22.815Z"
+        },
+        {
+          "id": "log_1796217807541",
+          "command": "Give a 1-sentence match tip",
+          "reply": "Lahore Falcons are cruising, so they should target 170+ by accelerating against the spinners in the middle overs while keeping wickets in hand for the death surge.",
+          "language": "en",
+          "actions": [
+            "Analyzed command & responded"
+          ],
+          "timestamp": "2026-12-02T13:23:27.541Z"
+        },
+        {
+          "id": "log_1796217814232",
+          "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+          "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+          "language": "ur",
+          "actions": [
+            "Audited Agent Self-Needs (Readiness 61%)",
+            "Identified 3 pending improvements"
+          ],
+          "timestamp": "2026-12-02T13:23:34.232Z"
+        },
+        {
+          "id": "log_1796217819605",
+          "command": "Give a 1-sentence match tip",
+          "reply": "With nine wickets in hand and 6 overs remaining, the Lahore Falcons should capitalize on this set platform by accelerating the run rate to target a final score of 185+.",
+          "language": "en",
+          "actions": [
+            "Analyzed command & responded"
+          ],
+          "timestamp": "2026-12-02T13:23:39.605Z"
+        },
+        {
+          "id": "log_1796217827962",
+          "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+          "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+          "language": "ur",
+          "actions": [
+            "Audited Agent Self-Needs (Readiness 61%)",
+            "Identified 3 pending improvements"
+          ],
+          "timestamp": "2026-12-02T13:23:47.962Z"
+        },
+        {
+          "id": "log_1796217834548",
+          "command": "Give a 1-sentence match tip",
+          "reply": "With a solid foundation at 129/1, the Falcons should now aim to unleash their power hitters to capitalize on the remaining 36 balls and push the total beyond 180.",
+          "language": "en",
+          "actions": [
+            "Analyzed command & responded"
+          ],
+          "timestamp": "2026-12-02T13:23:54.548Z"
+        },
+        {
+          "id": "log_1796217874487",
+          "command": "Give a concise 1-sentence tactical bowling plan for overs 15 to 20.",
+          "reply": "Karachi Strikers should prioritize wide yorkers and slower-ball bouncers to disrupt the batters' timing, while utilizing their best death-over specialist to deny boundary access in the final six overs.",
+          "language": "en",
+          "actions": [
+            "Analyzed command & responded"
+          ],
+          "timestamp": "2026-12-02T13:24:34.487Z"
+        }
+      ],
+      "rollingSummary": "",
+      "lastCompactedAt": null
+    },
+    "selfNeedsState": {
+      "readinessScore": 61,
+      "lastAnalyzedAt": "2026-12-02T13:36:46.242Z",
+      "browserEnabled": true,
+      "needs": [
+        {
+          "id": "need_web_tactics_research",
+          "title": "Live Web Cricket Analytics & Rule Knowledge",
+          "titleUr": "لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم",
+          "category": "web_knowledge",
+          "priority": "high",
+          "status": "needed",
+          "reasonEn": "Needs live browser search access to verify latest ICC playing conditions, pitch reports, and modern cricket AI metrics.",
+          "reasonUr": "بہتر تجزیے کے لیے ایجنٹ کو تازہ ICC قوانین، پچ رپورٹس اور جدید کرکٹ میٹرکس ویب سے تلاش کرنے کی ضرورت ہے۔",
+          "recommendedActionType": "web_research",
+          "searchQuery": "latest T20 cricket analytics win probability DLS death overs metrics",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        },
+        {
+          "id": "need_projected_score_tool",
+          "title": "Projected Score & Death-Over Predictor Tool",
+          "titleUr": "متوقع اسکور اور ڈیتھ اوورز پیش گوئی ٹول",
+          "category": "tool_upgrade",
+          "priority": "high",
+          "status": "linked",
+          "reasonEn": "Unlocks multi-rate projected final score bands (Current RR, +1.5 RPO, +3.0 RPO) for sharper live match forecasting.",
+          "reasonUr": "لائیو میچ کے دوران مختلف رن ریٹس کے مطابق حتمی اسکور کی درست پیش گوئی کے لیے یہ ٹول انسٹال اور لنک ہونا چاہیے۔",
+          "recommendedActionType": "tool_upgrade",
+          "searchQuery": "cricket T20 projected score calculation resource model run rate",
+          "linkedItemId": "upg_run_predictor",
+          "linkedItemName": "Projected Score & Death-Over Predictor",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:38:14.974Z"
+        },
+        {
+          "id": "need_live_data_feed",
+          "title": "External Live Cricket Data Feed / App Benchmark Link",
+          "titleUr": "بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک",
+          "category": "data_feed",
+          "priority": "high",
+          "status": "needed",
+          "reasonEn": "Connect an external scoreboard URL or JSON API feed so the agent compares live match telemetry and learns real-world features.",
+          "reasonUr": "بیرونی اسکور ایپ یا لائیو API لنک ہونے سے ایجنٹ زیادہ درست موازنہ اور حقیقی وقت میں ڈیٹا اپڈیٹ کر سکتا ہے۔",
+          "recommendedActionType": "app_link",
+          "searchQuery": "public cricket live score api json cricbuzz espncricinfo",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        },
+        {
+          "id": "need_super_over_tool",
+          "title": "Super Over Tie-Breaker Strategist Module",
+          "titleUr": "سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول",
+          "category": "tool_upgrade",
+          "priority": "medium",
+          "status": "needed",
+          "reasonEn": "Needed to automate batter trio and death-bowler selection when matches finish in a tie.",
+          "reasonUr": "میچ برابر ہونے کی صورت میں بہترین بلے باز اور باؤلر منتخب کرنے کے لیے سپر اوور ماڈیول درکار ہے۔",
+          "recommendedActionType": "tool_upgrade",
+          "searchQuery": "ICC super over cricket rules strategy bowler selection",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        },
+        {
+          "id": "need_bowler_matchup_skill",
+          "title": "Death-Over & Bowler Matchup Intelligence Skill",
+          "titleUr": "ڈیتھ اوورز اور باؤلر میچ اپ انٹیلی جنس سکل",
+          "category": "skill",
+          "priority": "medium",
+          "status": "linked",
+          "reasonEn": "Improves tactical bowling & batting recommendations by evaluating left/right matchups and death-over economy rates.",
+          "reasonUr": "بیٹر بمقابلہ باؤلر میچ اپ اور آخری اوورز کے اکانومی ریٹ پر بہتر مشورے دینے کے لیے یہ سکل فعال ہونا ضروری ہے۔",
+          "recommendedActionType": "skill",
+          "searchQuery": "T20 death over bowling matchup analytics strike rate",
+          "linkedItemId": "skill_death_overs",
+          "linkedItemName": "Death-Over Surge & Economy Lab",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        },
+        {
+          "id": "need_broadcast_director_skill",
+          "title": "Automated Broadcast & Milestone Ticker Skill",
+          "titleUr": "خودکار براڈکاسٹ اور مائیل اسٹون ٹکر سکل",
+          "category": "skill",
+          "priority": "low",
+          "status": "linked",
+          "reasonEn": "Links commentary milestones (50s, 100s, partnerships) directly to TV lower-third graphics automatically.",
+          "reasonUr": "ففٹی، سنچری اور پارٹنرشپ ریکارڈز کو خودکار طور پر ٹی وی براڈکاسٹ پٹی میں دکھانے کے لیے یہ سکل کارآمد ہے۔",
+          "recommendedActionType": "skill",
+          "searchQuery": "cricket live broadcast scorebug lower third automation",
+          "linkedItemId": "skill_1796022723346",
+          "linkedItemName": "OBS Live Broadcast Scorebug & Lower-Third Director",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        },
+        {
+          "id": "need_repo_code_link",
+          "title": "External App Code Repository Connection",
+          "titleUr": "بیرونی ایپ کوڈ ریپوزٹری کنکشن",
+          "category": "integration",
+          "priority": "low",
+          "status": "linked",
+          "reasonEn": "Connect an external GitHub repo or code module so the agent can read functions directly and perform code comparisons.",
+          "reasonUr": "کسی بھی دوسری کرکٹ ایپ کی ریپوزٹری جوڑنے سے ایجنٹ براہِ راست فنکشنز پڑھ کر ان کا موازنہ اور اپڈیٹ کر سکتا ہے۔",
+          "recommendedActionType": "app_link",
+          "searchQuery": "open source cricket scoreboard react typescript github",
+          "linkedItemId": "repo_1796215501086_auditsamplerepo",
+          "linkedItemName": "AuditSampleRepo",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        }
+      ],
+      "researchLogs": []
+    }
+  },
+  "broadcastConfig": {
+    "theme": "emerald",
+    "sponsorText": "CRICAGENT LIVE BROADCAST · ULTRA HD TELEMETRY",
+    "tickerText": "LIVE: Lahore Falcons 129/1 (14.0 ov) vs Karachi Strikers · Babar Azam 59*(38) · Mohammad Rizwan 48(30)",
+    "showWinProbability": true,
+    "showLastSixBalls": true,
+    "showTicker": true,
+    "showCommentaryPill": true
+  },
+  "standings": [
+    {
+      "team": "Lahore Falcons",
+      "shortName": "LHR",
+      "played": 6,
+      "won": 5,
+      "lost": 1,
+      "nrr": 1.42,
+      "points": 10
+    },
+    {
+      "team": "Karachi Strikers",
+      "shortName": "KHI",
+      "played": 6,
+      "won": 4,
+      "lost": 2,
+      "nrr": 0.78,
+      "points": 8
+    },
+    {
+      "team": "Islamabad Titans",
+      "shortName": "ISB",
+      "played": 6,
+      "won": 3,
+      "lost": 3,
+      "nrr": 0.14,
+      "points": 6
+    },
+    {
+      "team": "Peshawar Hawks",
+      "shortName": "PSH",
+      "played": 6,
+      "won": 2,
+      "lost": 4,
+      "nrr": -0.65,
+      "points": 4
+    },
+    {
+      "team": "Multan Sultans XI",
+      "shortName": "MUL",
+      "played": 6,
+      "won": 1,
+      "lost": 5,
+      "nrr": -1.48,
+      "points": 2
+    }
+  ],
+  "linkedApps": [],
+  "connectedRepos": []
+}

@@ -1,30 +1,42 @@
 import React, { useState } from 'react';
 import {
   ArrowUpRight,
+  BookmarkPlus,
+  ChevronDown,
+  ChevronUp,
   Database,
   ExternalLink,
+  GitBranch,
   Globe,
   ImagePlus,
   Link2,
+  Play,
   RefreshCw,
   Search,
+  ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
 import type {
   BenchmarkApp,
+  ClonedSubApp,
   ConnectedRepo,
   LanguageMode,
   LinkedApp,
   LinkedAppType,
   RepoSourceType,
+  SubAppSourceKind,
 } from '../types/cricket';
 import { sanitizeDisplayHref } from '../utils/appConnectorHelpers';
+import type { SubAppMutationInput } from '../utils/subAppEngine';
 import { RepoConnectorSection } from './RepoConnectorSection';
+import { SubAppRunnerSection } from './SubAppRunnerSection';
 
 interface BenchmarksViewProps {
   benchmarks: BenchmarkApp[];
   linkedApps: LinkedApp[];
   connectedRepos: ConnectedRepo[];
+  clonedSubApps: ClonedSubApp[];
   language: LanguageMode;
   onAnalyzeApp: (appName: string) => Promise<void>;
   onLinkApp: (payload: {
@@ -36,6 +48,12 @@ interface BenchmarksViewProps {
   }) => Promise<void>;
   onSyncLinkedApp: (appId: string) => Promise<void>;
   onUnlinkApp: (appId: string) => Promise<void>;
+  onUpdateAppMemoryNote: (payload: {
+    appId: string;
+    action: 'add' | 'remove';
+    note?: string;
+    noteIndex?: number;
+  }) => Promise<void>;
   onConnectRepo: (payload: {
     name?: string;
     sourceType: RepoSourceType;
@@ -45,12 +63,30 @@ interface BenchmarksViewProps {
   }) => Promise<void>;
   onSyncRepo: (repoId: string) => Promise<void>;
   onDisconnectRepo: (repoId: string) => Promise<void>;
+  onUpdateRepoMemoryNote: (payload: {
+    repoId: string;
+    action: 'add' | 'remove';
+    note?: string;
+    noteIndex?: number;
+  }) => Promise<void>;
   onRunRepoTask: (payload: {
     repoId: string;
     mode: 'compare' | 'update';
     goal: string;
     targetFilePath?: string;
   }) => Promise<void>;
+  onCloneSubApp: (payload: {
+    sourceKind: SubAppSourceKind;
+    sourceId?: string;
+    customName?: string;
+    customPrompt?: string;
+  }) => Promise<ClonedSubApp | undefined>;
+  onRunSubAppAction: (payload: {
+    subAppId: string;
+    mutation?: SubAppMutationInput;
+    actionKind?: string;
+  }) => Promise<{ messageEn?: string; messageUr?: string }>;
+  onDeleteSubApp: (subAppId: string) => Promise<void>;
   onSendGapToUpgrade: (instruction: string) => Promise<void>;
 }
 
@@ -58,15 +94,21 @@ export const BenchmarksView: React.FC<BenchmarksViewProps> = ({
   benchmarks,
   linkedApps,
   connectedRepos,
+  clonedSubApps,
   language,
   onAnalyzeApp,
   onLinkApp,
   onSyncLinkedApp,
   onUnlinkApp,
+  onUpdateAppMemoryNote,
   onConnectRepo,
   onSyncRepo,
   onDisconnectRepo,
+  onUpdateRepoMemoryNote,
   onRunRepoTask,
+  onCloneSubApp,
+  onRunSubAppAction,
+  onDeleteSubApp,
   onSendGapToUpgrade,
 }) => {
   const [appInput, setAppInput] = useState('');
@@ -83,6 +125,39 @@ export const BenchmarksView: React.FC<BenchmarksViewProps> = ({
   const [linkingApp, setLinkingApp] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [collapsedVaultIds, setCollapsedVaultIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [appNoteDrafts, setAppNoteDrafts] = useState<Record<string, string>>(
+    {}
+  );
+  const [savingNoteId, setSavingNoteId] = useState<string | null>(null);
+  const [selectedSubAppId, setSelectedSubAppId] = useState<string | null>(null);
+  const [cloningCardId, setCloningCardId] = useState<string | null>(null);
+
+  const handleQuickCloneAndScroll = async (
+    sourceKind: SubAppSourceKind,
+    sourceId: string
+  ) => {
+    if (cloningCardId) return;
+    setCloningCardId(sourceId);
+    setLinkError(null);
+    try {
+      const created = await onCloneSubApp({ sourceKind, sourceId });
+      if (created?.id) {
+        setSelectedSubAppId(created.id);
+      }
+      document
+        .getElementById('subapp-runner-section')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) {
+      setLinkError(
+        err instanceof Error ? err.message : 'Failed to clone sub-app'
+      );
+    } finally {
+      setCloningCardId(null);
+    }
+  };
 
   const handleAnalyze = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -202,6 +277,19 @@ export const BenchmarksView: React.FC<BenchmarksViewProps> = ({
 
   return (
     <div className="space-y-8">
+      {/* Dynamic App Cloner & Multi-Screen Sub-App Runner */}
+      <SubAppRunnerSection
+        clonedSubApps={clonedSubApps}
+        linkedApps={linkedApps}
+        connectedRepos={connectedRepos}
+        language={language}
+        selectedSubAppId={selectedSubAppId}
+        onSelectSubApp={setSelectedSubAppId}
+        onCloneSubApp={onCloneSubApp}
+        onRunSubAppAction={onRunSubAppAction}
+        onDeleteSubApp={onDeleteSubApp}
+      />
+
       {/* App Repository Connector (Read Functions, Compare & Add Goal Updates) */}
       <RepoConnectorSection
         connectedRepos={connectedRepos}
@@ -209,7 +297,11 @@ export const BenchmarksView: React.FC<BenchmarksViewProps> = ({
         onConnectRepo={onConnectRepo}
         onSyncRepo={onSyncRepo}
         onDisconnectRepo={onDisconnectRepo}
+        onUpdateRepoMemoryNote={onUpdateRepoMemoryNote}
         onRunRepoTask={onRunRepoTask}
+        onCloneRepoAsSubApp={(repoId) =>
+          handleQuickCloneAndScroll('connected_repo', repoId)
+        }
         onSendGapToUpgrade={onSendGapToUpgrade}
       />
 
@@ -417,6 +509,16 @@ export const BenchmarksView: React.FC<BenchmarksViewProps> = ({
             <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
               {linkedApps.map((app) => {
                 const safeHref = sanitizeDisplayHref(app.sourceUrl);
+                const appFns = app.appFunctions ?? [];
+                const appRelations = app.workingRelations ?? [];
+                const appNotes = app.memoryNotes ?? [];
+                const isVaultOpen = !collapsedVaultIds[app.id];
+                const noteDraft = appNoteDrafts[app.id] ?? '';
+                const archNote =
+                  language === 'ur'
+                    ? app.architectureNotesUr || app.architectureNotesEn
+                    : app.architectureNotesEn || app.architectureNotesUr;
+
                 return (
                   <article
                     key={app.id}
@@ -434,12 +536,35 @@ export const BenchmarksView: React.FC<BenchmarksViewProps> = ({
                               {app.connectionType} · Linked
                             </span>
                           </div>
-                          <div className="mt-0.5 text-xs text-slate-500">
-                            {app.category}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                            <span>{app.category}</span>
+                            {app.isolatedNamespace && (
+                              <span className="font-mono text-[10px] text-slate-500">
+                                · Vault: {app.isolatedNamespace}
+                              </span>
+                            )}
                           </div>
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleQuickCloneAndScroll('linked_app', app.id)
+                            }
+                            disabled={cloningCardId === app.id}
+                            aria-label={`Clone and run ${app.name}`}
+                            className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                          >
+                            <Play className="h-3 w-3" aria-hidden="true" />
+                            <span>
+                              {cloningCardId === app.id
+                                ? '...'
+                                : language === 'ur'
+                                  ? 'کلون و چلائیں'
+                                  : 'Clone & Run'}
+                            </span>
+                          </button>
                           {app.connectionType !== 'screenshot' && (
                             <button
                               type="button"
@@ -509,6 +634,259 @@ export const BenchmarksView: React.FC<BenchmarksViewProps> = ({
                           </ul>
                         </div>
                       )}
+
+                      {/* Isolated App Knowledge Vault */}
+                      <div className="mt-3.5 rounded-lg border border-slate-200 bg-white p-3 space-y-2.5">
+                        <button
+                          type="button"
+                          aria-expanded={isVaultOpen}
+                          onClick={() =>
+                            setCollapsedVaultIds((prev) => ({
+                              ...prev,
+                              [app.id]: !prev[app.id],
+                            }))
+                          }
+                          className="flex w-full items-center justify-between gap-2 text-left"
+                        >
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-900">
+                            <ShieldCheck
+                              className="h-3.5 w-3.5 text-emerald-700 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {language === 'ur'
+                                ? `الگ میموری والٹ · ${appFns.length} فنکشنز · ${appRelations.length} ورکنگ ریلیشنز`
+                                : `Isolated Vault · ${appFns.length} fns · ${appRelations.length} relations`}
+                            </span>
+                          </div>
+                          {isVaultOpen ? (
+                            <ChevronUp
+                              className="h-3.5 w-3.5 text-slate-500 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <ChevronDown
+                              className="h-3.5 w-3.5 text-slate-500 shrink-0"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+
+                        {isVaultOpen && (
+                          <div className="space-y-3 border-t border-slate-100 pt-2.5 text-xs">
+                            {archNote && (
+                              <p
+                                className="rounded bg-slate-50 px-2.5 py-2 text-[11px] leading-relaxed text-slate-700"
+                                dir="auto"
+                              >
+                                {archNote}
+                              </p>
+                            )}
+
+                            {/* App-Scoped Functions */}
+                            <div>
+                              <div className="text-[11px] font-semibold text-slate-600">
+                                {language === 'ur'
+                                  ? `محفوظ فنکشنز (${appFns.length})`
+                                  : `Remembered Functions (${appFns.length})`}
+                              </div>
+                              {appFns.length === 0 ? (
+                                <p className="mt-1 text-[11px] text-slate-400">
+                                  {language === 'ur'
+                                    ? 'کوئی الگ فنکشن درج نہیں۔'
+                                    : 'No functions cataloged yet.'}
+                                </p>
+                              ) : (
+                                <ul className="mt-1 max-h-36 space-y-1 overflow-y-auto pr-1">
+                                  {appFns.map((fn) => (
+                                    <li
+                                      key={fn.id}
+                                      className="rounded border border-slate-100 bg-slate-50 px-2.5 py-1.5"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="font-mono text-[11px] font-semibold text-slate-900 truncate">
+                                          {fn.name}
+                                        </span>
+                                        <span className="rounded bg-slate-200/70 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 shrink-0">
+                                          {fn.category}
+                                        </span>
+                                      </div>
+                                      <div
+                                        className="mt-0.5 text-[11px] text-slate-600"
+                                        dir="auto"
+                                      >
+                                        {language === 'ur'
+                                          ? fn.purposeUr
+                                          : fn.purposeEn}
+                                      </div>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+
+                            {/* App-Scoped Working Relations */}
+                            <div>
+                              <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+                                <GitBranch
+                                  className="h-3 w-3 text-emerald-700"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {language === 'ur'
+                                    ? `ورکنگ ریلیشنز (${appRelations.length})`
+                                    : `Working Relations (${appRelations.length})`}
+                                </span>
+                              </div>
+                              {appRelations.length === 0 ? (
+                                <p className="mt-1 text-[11px] text-slate-400">
+                                  {language === 'ur'
+                                    ? 'اسٹینڈ الون ورک فلو'
+                                    : 'Standalone workflow'}
+                                </p>
+                              ) : (
+                                <ul className="mt-1 max-h-36 space-y-1 overflow-y-auto pr-1">
+                                  {appRelations.map((rel, rIdx) => (
+                                    <li
+                                      key={`${rel.source}_${rel.target}_${rIdx}`}
+                                      className="rounded border border-emerald-100 bg-emerald-50/40 px-2.5 py-1.5"
+                                    >
+                                      <div className="font-mono text-[11px] font-semibold text-emerald-950 break-words">
+                                        {rel.source} ──[{rel.relation}]──▶{' '}
+                                        {rel.target}
+                                      </div>
+                                      <div
+                                        className="mt-0.5 text-[11px] text-slate-600"
+                                        dir="auto"
+                                      >
+                                        {language === 'ur'
+                                          ? rel.descriptionUr
+                                          : rel.descriptionEn}
+                                      </div>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+
+                            {/* App-Scoped Isolated Memory Notes */}
+                            <div className="border-t border-slate-100 pt-2">
+                              <div className="text-[11px] font-semibold text-slate-600">
+                                {language === 'ur'
+                                  ? `اس ایپ کی الگ یادداشت (${appNotes.length})`
+                                  : `App-Specific Memory Notes (${appNotes.length})`}
+                              </div>
+                              {appNotes.length > 0 && (
+                                <ul className="mt-1.5 space-y-1">
+                                  {appNotes.map((noteText, nIdx) => (
+                                    <li
+                                      key={`${nIdx}_${noteText.slice(0, 12)}`}
+                                      className="flex items-start justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-800"
+                                    >
+                                      <span dir="auto" className="break-words">
+                                        {noteText}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        aria-label={`Remove memory note ${nIdx + 1} from ${app.name}`}
+                                        disabled={savingNoteId === app.id}
+                                        onClick={async () => {
+                                          setSavingNoteId(app.id);
+                                          setLinkError(null);
+                                          try {
+                                            await onUpdateAppMemoryNote({
+                                              appId: app.id,
+                                              action: 'remove',
+                                              noteIndex: nIdx,
+                                            });
+                                          } catch (err) {
+                                            setLinkError(
+                                              err instanceof Error
+                                                ? err.message
+                                                : 'Failed to remove app note'
+                                            );
+                                          } finally {
+                                            setSavingNoteId(null);
+                                          }
+                                        }}
+                                        className="text-slate-400 hover:text-red-700 shrink-0"
+                                      >
+                                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+
+                              <div className="mt-1.5 flex items-center gap-1.5">
+                                <label
+                                  htmlFor={`app-note-${app.id}`}
+                                  className="sr-only"
+                                >
+                                  Memory note for {app.name}
+                                </label>
+                                <input
+                                  id={`app-note-${app.id}`}
+                                  type="text"
+                                  value={noteDraft}
+                                  onChange={(e) =>
+                                    setAppNoteDrafts((prev) => ({
+                                      ...prev,
+                                      [app.id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder={
+                                    language === 'ur'
+                                      ? `${app.name} کے لیے الگ یادداشت لکھیں...`
+                                      : `Pin isolated note for ${app.name}...`
+                                  }
+                                  dir="auto"
+                                  className="flex-1 min-h-[34px] rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-900 focus:border-emerald-700 focus:bg-white focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={
+                                    savingNoteId === app.id || !noteDraft.trim()
+                                  }
+                                  onClick={async () => {
+                                    if (!noteDraft.trim()) return;
+                                    setSavingNoteId(app.id);
+                                    setLinkError(null);
+                                    try {
+                                      await onUpdateAppMemoryNote({
+                                        appId: app.id,
+                                        action: 'add',
+                                        note: noteDraft.trim(),
+                                      });
+                                      setAppNoteDrafts((prev) => ({
+                                        ...prev,
+                                        [app.id]: '',
+                                      }));
+                                    } catch (err) {
+                                      setLinkError(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'Failed to save app note'
+                                      );
+                                    } finally {
+                                      setSavingNoteId(null);
+                                    }
+                                  }}
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-40 shrink-0"
+                                >
+                                  <BookmarkPlus
+                                    className="h-3 w-3"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {language === 'ur' ? 'محفوظ' : 'Save'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2.5 text-[11px] text-slate-500">

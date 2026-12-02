@@ -73,6 +73,10 @@ test('isListLinkedAppsQuery and formatLinkedAppsSummary behave accurately in Urd
     },
   ];
   const ur = formatLinkedAppsSummary(sample, 'ur');
-  assert.ok(ur.includes('1 ایپس لنکڈ ہیں'));
+  assert.ok(ur.includes('1 ایپس'));
+  assert.ok(ur.includes('الگ والٹ'));
   assert.ok(ur.includes('Cricbuzz'));
+  const en = formatLinkedAppsSummary(sample, 'en');
+  assert.ok(en.includes('isolated'));
+  assert.ok(en.includes('Cricbuzz'));
 });

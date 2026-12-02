@@ -1,0 +1,1 @@
+export function checkNetRunRate(runs: number, overs: number): number { return overs > 0 ? runs / overs : 0; }

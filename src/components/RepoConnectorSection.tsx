@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
 import {
+  BookmarkPlus,
   Code2,
   ExternalLink,
   FileCode2,
   FolderGit2,
+  GitBranch,
   GitCompare,
+  Play,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type {
   ConnectedRepo,
@@ -29,12 +34,19 @@ interface RepoConnectorSectionProps {
   }) => Promise<void>;
   onSyncRepo: (repoId: string) => Promise<void>;
   onDisconnectRepo: (repoId: string) => Promise<void>;
+  onUpdateRepoMemoryNote: (payload: {
+    repoId: string;
+    action: 'add' | 'remove';
+    note?: string;
+    noteIndex?: number;
+  }) => Promise<void>;
   onRunRepoTask: (payload: {
     repoId: string;
     mode: 'compare' | 'update';
     goal: string;
     targetFilePath?: string;
   }) => Promise<void>;
+  onCloneRepoAsSubApp?: (repoId: string) => Promise<void>;
   onSendGapToUpgrade: (instruction: string) => Promise<void>;
 }
 
@@ -44,7 +56,9 @@ export const RepoConnectorSection: React.FC<RepoConnectorSectionProps> = ({
   onConnectRepo,
   onSyncRepo,
   onDisconnectRepo,
+  onUpdateRepoMemoryNote,
   onRunRepoTask,
+  onCloneRepoAsSubApp,
   onSendGapToUpgrade,
 }) => {
   const isUr = language === 'ur';
@@ -82,6 +96,11 @@ export const RepoConnectorSection: React.FC<RepoConnectorSectionProps> = ({
     'compare' | 'update' | null
   >(null);
   const [taskError, setTaskError] = useState<string | null>(null);
+  const [repoNoteDrafts, setRepoNoteDrafts] = useState<Record<string, string>>(
+    {}
+  );
+  const [savingRepoNote, setSavingRepoNote] = useState(false);
+  const [cloningRepoId, setCloningRepoId] = useState<string | null>(null);
 
   const handleFilesSelected = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -528,12 +547,20 @@ export const RepoConnectorSection: React.FC<RepoConnectorSectionProps> = ({
                         {activeRepo.branch}
                       </span>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-600">
                       <span>
                         {activeRepo.filesCount}{' '}
                         {isUr ? 'فائلیں' : 'files'} · {activeRepo.functions.length}{' '}
-                        {isUr ? 'پڑھے گئے فنکشنز' : 'parsed functions'}
+                        {isUr ? 'پڑھے گئے فنکشنز' : 'parsed functions'} ·{' '}
+                        {activeRepo.workingRelations?.length ?? 0}{' '}
+                        {isUr ? 'ورکنگ ریلیشنز' : 'working relations'}
                       </span>
+                      {activeRepo.isolatedNamespace && (
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-emerald-800">
+                          <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                          <span>Vault: {activeRepo.isolatedNamespace}</span>
+                        </span>
+                      )}
                       {sanitizeDisplayHref(activeRepo.repoUrl) && (
                         <a
                           href={sanitizeDisplayHref(activeRepo.repoUrl)}
@@ -546,9 +573,44 @@ export const RepoConnectorSection: React.FC<RepoConnectorSectionProps> = ({
                         </a>
                       )}
                     </div>
+                    {(activeRepo.architectureNotesUr ||
+                      activeRepo.architectureNotesEn) && (
+                      <p className="mt-1.5 text-xs text-slate-600" dir="auto">
+                        {isUr
+                          ? activeRepo.architectureNotesUr ||
+                            activeRepo.architectureNotesEn
+                          : activeRepo.architectureNotesEn ||
+                            activeRepo.architectureNotesUr}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    {onCloneRepoAsSubApp && (
+                      <button
+                        type="button"
+                        disabled={cloningRepoId === activeRepo.id}
+                        onClick={async () => {
+                          setCloningRepoId(activeRepo.id);
+                          try {
+                            await onCloneRepoAsSubApp(activeRepo.id);
+                          } finally {
+                            setCloningRepoId(null);
+                          }
+                        }}
+                        aria-label={`Clone repository ${activeRepo.name} as sub-app`}
+                        className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                      >
+                        <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>
+                          {cloningRepoId === activeRepo.id
+                            ? '...'
+                            : isUr
+                              ? 'بطور ایپ چلائیں'
+                              : 'Clone as App'}
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={syncingId === activeRepo.id}
@@ -770,6 +832,179 @@ export const RepoConnectorSection: React.FC<RepoConnectorSectionProps> = ({
                         ))}
                       </ul>
                     )}
+                  </div>
+                </div>
+
+                {/* Isolated Working Relations & Per-Repo Persistent Memory Notes */}
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                  {/* Working Relations */}
+                  <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-700">
+                        <GitBranch
+                          className="h-3.5 w-3.5 text-emerald-700"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {isUr
+                            ? `الگ ورکنگ ریلیشنز (${activeRepo.workingRelations?.length ?? 0})`
+                            : `Isolated Working Relations (${activeRepo.workingRelations?.length ?? 0})`}
+                        </span>
+                      </h4>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        {activeRepo.name} only
+                      </span>
+                    </div>
+                    {(activeRepo.workingRelations?.length ?? 0) === 0 ? (
+                      <p className="mt-3 text-xs text-slate-500">
+                        {isUr
+                          ? 'فائلیں اور فنکشنز اس ریپوزٹری کے الگ والٹ میں محفوظ ہیں۔'
+                          : 'Files and functions are stored independently inside this repository vault.'}
+                      </p>
+                    ) : (
+                      <ul className="mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                        {activeRepo.workingRelations!.map((rel, idx) => (
+                          <li
+                            key={`${rel.source}_${rel.target}_${idx}`}
+                            className="rounded-lg border border-emerald-100 bg-emerald-50/40 px-3 py-2 text-xs"
+                          >
+                            <div className="font-mono font-semibold text-emerald-950 break-words">
+                              {rel.source} ──[{rel.relation}]──▶ {rel.target}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-slate-600" dir="auto">
+                              {isUr ? rel.descriptionUr : rel.descriptionEn}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Per-Repo Isolated Memory Notes */}
+                  <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-3">
+                    <div>
+                      <h4 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-700">
+                        <ShieldCheck
+                          className="h-3.5 w-3.5 text-emerald-700"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {isUr
+                            ? `ریپوزٹری کی الگ یادداشت (${activeRepo.memoryNotes?.length ?? 0})`
+                            : `Repo-Scoped Memory Notes (${activeRepo.memoryNotes?.length ?? 0})`}
+                        </span>
+                      </h4>
+                      {(activeRepo.memoryNotes?.length ?? 0) === 0 ? (
+                        <p className="mt-2.5 text-xs text-slate-500">
+                          {isUr
+                            ? 'اس ریپوزٹری کی ورکنگ سمجھنے کے لیے الگ نوٹ محفوظ کریں (دوسری ایپس سے الگ رہے گا)۔'
+                            : 'Pin permanent notes strictly for this repo without mixing with other apps.'}
+                        </p>
+                      ) : (
+                        <ul className="mt-2.5 max-h-40 space-y-1.5 overflow-y-auto pr-1">
+                          {activeRepo.memoryNotes!.map((noteItem, nIdx) => (
+                            <li
+                              key={`${nIdx}_${noteItem.slice(0, 12)}`}
+                              className="flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-800"
+                            >
+                              <span dir="auto" className="break-words">
+                                {noteItem}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Remove repo note ${nIdx + 1}`}
+                                disabled={savingRepoNote}
+                                onClick={async () => {
+                                  setSavingRepoNote(true);
+                                  setTaskError(null);
+                                  try {
+                                    await onUpdateRepoMemoryNote({
+                                      repoId: activeRepo.id,
+                                      action: 'remove',
+                                      noteIndex: nIdx,
+                                    });
+                                  } catch (err) {
+                                    setTaskError(
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Failed to remove repository note'
+                                    );
+                                  } finally {
+                                    setSavingRepoNote(false);
+                                  }
+                                }}
+                                className="text-slate-400 hover:text-red-700 shrink-0"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 border-t border-slate-100 pt-2.5">
+                      <label
+                        htmlFor={`repo-note-${activeRepo.id}`}
+                        className="sr-only"
+                      >
+                        Isolated memory note for {activeRepo.name}
+                      </label>
+                      <input
+                        id={`repo-note-${activeRepo.id}`}
+                        type="text"
+                        value={repoNoteDrafts[activeRepo.id] ?? ''}
+                        onChange={(e) =>
+                          setRepoNoteDrafts((prev) => ({
+                            ...prev,
+                            [activeRepo.id]: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          isUr
+                            ? `${activeRepo.name} کا الگ اصول یا نوٹ...`
+                            : `Pin rule for ${activeRepo.name}...`
+                        }
+                        dir="auto"
+                        className="flex-1 min-h-[38px] rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-700 focus:bg-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          savingRepoNote ||
+                          !(repoNoteDrafts[activeRepo.id] ?? '').trim()
+                        }
+                        onClick={async () => {
+                          const draft = (repoNoteDrafts[activeRepo.id] ?? '').trim();
+                          if (!draft) return;
+                          setSavingRepoNote(true);
+                          setTaskError(null);
+                          try {
+                            await onUpdateRepoMemoryNote({
+                              repoId: activeRepo.id,
+                              action: 'add',
+                              note: draft,
+                            });
+                            setRepoNoteDrafts((prev) => ({
+                              ...prev,
+                              [activeRepo.id]: '',
+                            }));
+                          } catch (err) {
+                            setTaskError(
+                              err instanceof Error
+                                ? err.message
+                                : 'Failed to save repository note'
+                            );
+                          } finally {
+                            setSavingRepoNote(false);
+                          }
+                        }}
+                        className="inline-flex min-h-[38px] items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 shrink-0"
+                      >
+                        <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{isUr ? 'محفوظ' : 'Save'}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 

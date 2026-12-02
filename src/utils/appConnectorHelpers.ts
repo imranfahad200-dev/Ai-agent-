@@ -141,14 +141,16 @@ export function formatLinkedAppsSummary(
   }
 
   const list = apps
-    .map((app) =>
-      language === 'ur'
-        ? `${app.name} (${app.connectionType === 'url' ? 'URL' : app.connectionType === 'screenshot' ? 'اسکرین شاٹ' : 'API فیڈ'})`
-        : `${app.name} (${app.connectionType})`
-    )
-    .join('، ');
+    .map((app) => {
+      const fnCount = app.appFunctions?.length ?? app.detectedFeatures.length;
+      const relCount = app.workingRelations?.length ?? 0;
+      return language === 'ur'
+        ? `${app.name} (${app.connectionType === 'url' ? 'URL' : app.connectionType === 'screenshot' ? 'اسکرین شاٹ' : 'API فیڈ'} · ${fnCount} فنکشنز · ${relCount} ریلیشنز · الگ والٹ)`
+        : `${app.name} (${app.connectionType} · ${fnCount} fns · ${relCount} relations · isolated)`;
+    })
+    .join(language === 'ur' ? '، ' : ', ');
 
   return language === 'ur'
-    ? `اس وقت کل ${apps.length} ایپس لنکڈ ہیں: ${list}۔`
-    : `Currently ${apps.length} linked app(s): ${apps.map((a) => `${a.name} (${a.connectionType})`).join(', ')}.`;
+    ? `اس وقت کل ${apps.length} ایپس الگ الگ میموری والٹس میں لنکڈ ہیں: ${list}۔`
+    : `Currently ${apps.length} linked app(s) in separate isolated memory vaults: ${list}.`;
 }
