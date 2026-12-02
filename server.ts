@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { createSeedStore } from './src/data/seedData';
 import {
   formatOvers,
@@ -80,12 +80,14 @@ import {
   normalizeSelfNeedsState,
   parseGroundedResearchText,
 } from './src/utils/selfNeedsEngine';
+import { extractPartialJsonReply } from './src/utils/streamTraceHelpers';
 
 const execFileAsync = promisify(execFile);
 import type {
   AgentCommandLog,
   AgentSelfNeed,
   AgentSkill,
+  AgentTraceStep,
   AgentUpgrade,
   AppStore,
   BenchmarkApp,
@@ -219,6 +221,10 @@ async function generateWithFallback(
     try {
       return await ai.models.generateContent({
         ...params,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          ...params.config,
+        },
         model: models[i],
       });
     } catch (err) {
@@ -232,7 +238,7 @@ async function generateWithFallback(
       if (!isTransient || i === models.length - 1) {
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await new Promise((resolve) => setTimeout(resolve, 150));
     }
   }
   throw lastError;
@@ -250,6 +256,7 @@ async function generateJsonWithFallback<T>(
         ...params,
         config: {
           maxOutputTokens: 4096,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           ...params.config,
         },
         model: models[i],
@@ -261,7 +268,48 @@ async function generateJsonWithFallback<T>(
       if (i === models.length - 1) {
         throw err;
       }
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+  }
+  throw lastError;
+}
+
+async function generateJsonStreamWithFallback<T>(
+  ai: GoogleGenAI,
+  params: Omit<
+    Parameters<GoogleGenAI['models']['generateContentStream']>[0],
+    'model'
+  >,
+  onPartialText?: (accumulatedText: string) => void
+): Promise<T> {
+  const models = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+  let lastError: unknown;
+  for (let i = 0; i < models.length; i += 1) {
+    try {
+      const stream = await ai.models.generateContentStream({
+        ...params,
+        config: {
+          maxOutputTokens: 2048,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          ...params.config,
+        },
+        model: models[i],
+      });
+      let accumulated = '';
+      for await (const chunk of stream) {
+        if (chunk.text) {
+          accumulated += chunk.text;
+          onPartialText?.(accumulated);
+        }
+      }
+      const rawText = accumulated.trim() || '{}';
+      return JSON.parse(rawText) as T;
+    } catch (err) {
+      lastError = err;
+      if (i === models.length - 1) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 120));
     }
   }
   throw lastError;
@@ -3923,105 +3971,209 @@ Return concise, crisp fields.`;
     res.json({ store });
   });
 
-  // Central AI Agent Command Execution Console (Urdu & English)
-  app.post('/api/agent/command', async (req, res) => {
-    store = normalizeStore(store);
-    const { command, language } = req.body as {
-      command: string;
-      language?: LanguageMode;
-    };
-    if (!command?.trim()) {
-      res.status(400).json({ error: 'Command text is required.' });
-      return;
+  // Central AI Agent Command Pipeline (Fast Mode + Real-Time Step & Token Streaming)
+  async function executeAgentCommandPipeline(
+    command: string,
+    language: LanguageMode | undefined,
+    callbacks?: {
+      onStep?: (step: AgentTraceStep) => void;
+      onPreview?: (replyPreview: string, elapsedMs: number) => void;
     }
-
+  ): Promise<{
+    store: AppStore;
+    log: AgentCommandLog;
+    extra: Record<string, unknown>;
+  }> {
+    store = normalizeStore(store);
+    const startMs = Date.now();
     const isUrduInput =
       /[\u0600-\u06FF]/.test(command) || language === 'ur';
+    const traceSteps: AgentTraceStep[] = [];
 
-    try {
-      const memIntent = detectMemoryIntent(command);
-      if (memIntent.type !== 'none') {
-        const currentMem = store.agentState.memory!;
-        let reply = '';
-        let executedActions: string[] = [];
+    const emitStep = (
+      step: Omit<AgentTraceStep, 'elapsedMs'>
+    ) => {
+      const fullStep: AgentTraceStep = {
+        ...step,
+        elapsedMs: Date.now() - startMs,
+      };
+      const idx = traceSteps.findIndex((s) => s.phase === fullStep.phase);
+      if (idx === -1) {
+        traceSteps.push(fullStep);
+      } else {
+        traceSteps[idx] = fullStep;
+      }
+      callbacks?.onStep?.(fullStep);
+    };
 
-        if (memIntent.type === 'inspect_memory') {
-          reply = formatMemoryStatusReply(
+    const finalizeLog = (
+      logEntry: AgentCommandLog,
+      extra: Record<string, unknown> = {}
+    ) => {
+      const durationMs = Date.now() - startMs;
+      const finalLog: AgentCommandLog = {
+        ...logEntry,
+        durationMs,
+        traceSteps: [...traceSteps],
+      };
+      store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
+        id: finalLog.id,
+        command: finalLog.command,
+        reply: finalLog.reply,
+        language: finalLog.language,
+        actions: finalLog.executedActions,
+        timestamp: finalLog.timestamp,
+      });
+      store.agentState.commandLogs.unshift(finalLog);
+      saveStore(store);
+      return { store, log: finalLog, extra };
+    };
+
+    // Step 1: Memory & Focus Lock Context
+    const currentMem = store.agentState.memory!;
+    const activeGoal = getActiveGoal(currentMem);
+    emitStep({
+      id: 'step_memory',
+      phase: 'memory_context',
+      status: 'active',
+      labelEn: 'Checking memory & focus lock',
+      labelUr: 'میموری اور فوکس لاک چیک ہو رہا ہے',
+    });
+    emitStep({
+      id: 'step_memory',
+      phase: 'memory_context',
+      status: 'done',
+      labelEn: 'Memory & focus loaded',
+      labelUr: 'میموری اور فوکس تیار',
+      detailEn: `${currentMem.episodicTurns.length} turns · ${currentMem.pinnedFacts.length} rules${activeGoal ? ` · Focus: ${activeGoal.title}` : ''}`,
+      detailUr: `${currentMem.episodicTurns.length} ٹرنز · ${currentMem.pinnedFacts.length} اصول${activeGoal ? ` · فوکس: ${activeGoal.title}` : ''}`,
+    });
+
+    const memIntent = detectMemoryIntent(command);
+    if (memIntent.type !== 'none') {
+      let reply = '';
+      let executedActions: string[] = [];
+
+      if (memIntent.type === 'inspect_memory') {
+        reply = formatMemoryStatusReply(
+          currentMem,
+          isUrduInput ? 'ur' : 'en'
+        );
+        executedActions = [
+          `Checked Agent Memory (${currentMem.episodicTurns.length} turns, ${currentMem.pinnedFacts.length} facts)`,
+        ];
+      } else if (memIntent.type === 'remember_fact') {
+        const resFact = upsertPinnedFact(currentMem, memIntent.content, 'rule');
+        store.agentState.memory = resFact.nextMemory;
+        reply = isUrduInput
+          ? `ٹھیک ہے، میں نے یہ اہم نکتہ مستقل میموری میں محفوظ کر لیا ہے: "${resFact.fact.content}"۔`
+          : `Saved to long-term pinned memory: "${resFact.fact.content}".`;
+        executedActions = [`Pinned long-term memory fact`];
+      } else if (memIntent.type === 'set_goal') {
+        const resGoal = setOrSwitchGoal(
+          currentMem,
+          memIntent.title,
+          undefined,
+          'activate'
+        );
+        store.agentState.memory = resGoal.nextMemory;
+        reply = isUrduInput
+          ? `فوکس لاک سیٹ کر دیا گیا ہے: "${resGoal.goal.title}"۔ اب میں دیگر مقاصد کو گڈ مڈ کیے بغیر اسی پر توجہ رکھوں گا۔`
+          : `Locked primary focus goal: "${resGoal.goal.title}". Previous goals are safely parked without mixing.`;
+        executedActions = [`Locked primary goal: ${resGoal.goal.title}`];
+      } else if (memIntent.type === 'clear_goal') {
+        if (activeGoal) {
+          store.agentState.memory = updateGoalStatus(
             currentMem,
-            isUrduInput ? 'ur' : 'en'
+            activeGoal.id,
+            'complete'
           );
-          executedActions = [
-            `Checked Agent Memory (${currentMem.episodicTurns.length} turns, ${currentMem.pinnedFacts.length} facts)`,
-          ];
-        } else if (memIntent.type === 'remember_fact') {
-          const resFact = upsertPinnedFact(
-            currentMem,
-            memIntent.content,
-            'rule'
-          );
-          store.agentState.memory = resFact.nextMemory;
           reply = isUrduInput
-            ? `ٹھیک ہے، میں نے یہ اہم نکتہ مستقل میموری میں محفوظ کر لیا ہے: "${resFact.fact.content}"۔`
-            : `Saved to long-term pinned memory: "${resFact.fact.content}".`;
-          executedActions = [`Pinned long-term memory fact`];
-        } else if (memIntent.type === 'set_goal') {
-          const resGoal = setOrSwitchGoal(
-            currentMem,
-            memIntent.title,
-            undefined,
-            'activate'
-          );
-          store.agentState.memory = resGoal.nextMemory;
+            ? `مقصد "${activeGoal.title}" مکمل کر دیا گیا اور فوکس صاف کر دیا گیا ہے۔`
+            : `Completed goal "${activeGoal.title}" and cleared active focus lock.`;
+          executedActions = [`Completed goal: ${activeGoal.title}`];
+        } else {
           reply = isUrduInput
-            ? `فوکس لاک سیٹ کر دیا گیا ہے: "${resGoal.goal.title}"۔ اب میں دیگر مقاصد کو گڈ مڈ کیے بغیر اسی پر توجہ رکھوں گا۔`
-            : `Locked primary focus goal: "${resGoal.goal.title}". Previous goals are safely parked without mixing.`;
-          executedActions = [`Locked primary goal: ${resGoal.goal.title}`];
-        } else if (memIntent.type === 'clear_goal') {
-          const activeGoal = getActiveGoal(currentMem);
-          if (activeGoal) {
-            store.agentState.memory = updateGoalStatus(
-              currentMem,
-              activeGoal.id,
-              'complete'
-            );
-            reply = isUrduInput
-              ? `مقصد "${activeGoal.title}" مکمل کر دیا گیا اور فوکس صاف کر دیا گیا ہے۔`
-              : `Completed goal "${activeGoal.title}" and cleared active focus lock.`;
-            executedActions = [`Completed goal: ${activeGoal.title}`];
-          } else {
-            reply = isUrduInput
-              ? 'اس وقت کوئی فعال مقصد لاک نہیں ہے۔'
-              : 'There is no active locked goal right now.';
-            executedActions = ['Checked active goal'];
-          }
+            ? 'اس وقت کوئی فعال مقصد لاک نہیں ہے۔'
+            : 'There is no active locked goal right now.';
+          executedActions = ['Checked active goal'];
         }
-
-        const logEntry: AgentCommandLog = {
-          id: `log_${Date.now()}`,
-          command: command.trim(),
-          language: isUrduInput ? 'ur' : 'en',
-          reply,
-          executedActions,
-          timestamp: new Date().toISOString(),
-          status: 'success',
-        };
-        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
-          id: logEntry.id,
-          command: logEntry.command,
-          reply: logEntry.reply,
-          language: logEntry.language,
-          actions: executedActions,
-          timestamp: logEntry.timestamp,
-        });
-        store.agentState.commandLogs.unshift(logEntry);
-        saveStore(store);
-        res.json({ store, log: logEntry });
-        return;
       }
 
-      if (isUiEvolutionCommand(command)) {
-        const evolvedUi = await evolveUiDesign(store, command.trim());
-        const logEntry: AgentCommandLog = {
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'done',
+        labelEn: 'Updated memory instantaneously',
+        labelUr: 'میموری فوری طور پر اپ ڈیٹ ہوگئی',
+        detailEn: executedActions[0],
+        detailUr: executedActions[0],
+      });
+
+      return finalizeLog({
+        id: `log_${Date.now()}`,
+        command: command.trim(),
+        language: isUrduInput ? 'ur' : 'en',
+        reply,
+        executedActions,
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+    }
+
+    // Step 2: Gather Live Match, Players & Module Telemetry
+    const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);
+    const activeInn = activeMatch?.innings[activeMatch.currentInningsIndex];
+    const matchSnap = activeMatch && activeInn
+      ? `${activeInn.battingTeam} ${activeInn.runs}/${activeInn.wickets} (${formatOvers(activeInn.legalBalls)} ov)`
+      : `${store.players.length} players`;
+    emitStep({
+      id: 'step_match',
+      phase: 'match_telemetry',
+      status: 'done',
+      labelEn: 'Gathered live match & skills',
+      labelUr: 'لائیو میچ اور سکلز اکٹھے کر لیے گئے',
+      detailEn: `${matchSnap} · ${store.agentState.capabilities.length} modules`,
+      detailUr: `${matchSnap} · ${store.agentState.capabilities.length} ماڈیولز`,
+    });
+
+    if (
+      store.linkedApps.length > 0 ||
+      store.connectedRepos.length > 0 ||
+      isListLinkedAppsQuery(command) ||
+      isSelfNeedsQuery(command)
+    ) {
+      emitStep({
+        id: 'step_external',
+        phase: 'external_sources',
+        status: 'done',
+        labelEn: 'Checked linked apps, repos & needs',
+        labelUr: 'منسلک ایپس، ریپوز اور ضروریات چیک ہوئیں',
+        detailEn: `${store.linkedApps.length} apps · ${store.connectedRepos.length} repos`,
+        detailUr: `${store.linkedApps.length} ایپس · ${store.connectedRepos.length} ریپوز`,
+      });
+    }
+
+    if (isUiEvolutionCommand(command)) {
+      emitStep({
+        id: 'step_ai',
+        phase: 'ai_reasoning',
+        status: 'active',
+        labelEn: 'Designing UI & backend evolution',
+        labelUr: 'نیا UI اور بیک اینڈ ڈیزائن تیار ہو رہا ہے',
+      });
+      const evolvedUi = await evolveUiDesign(store, command.trim());
+      emitStep({
+        id: 'step_ai',
+        phase: 'ai_reasoning',
+        status: 'done',
+        labelEn: 'Evolved UI design & code',
+        labelUr: 'نیا ڈیزائن اور کوڈ تیار ہوگیا',
+        detailEn: `${evolvedUi.consoleStyle} (${evolvedUi.consoleEaseMode})`,
+        detailUr: `${evolvedUi.consoleStyle} (${evolvedUi.consoleEaseMode})`,
+      });
+      return finalizeLog(
+        {
           id: `log_${Date.now()}`,
           command: command.trim(),
           language: isUrduInput ? 'ur' : 'en',
@@ -4035,162 +4187,150 @@ Return concise, crisp fields.`;
           ],
           timestamp: new Date().toISOString(),
           status: 'success',
-        };
-        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
-          id: logEntry.id,
-          command: logEntry.command,
-          reply: logEntry.reply,
-          language: logEntry.language,
-          actions: logEntry.executedActions,
-          timestamp: logEntry.timestamp,
-        });
-        store.agentState.commandLogs.unshift(logEntry);
-        saveStore(store);
-        res.json({ store, log: logEntry, uiConfig: evolvedUi });
-        return;
-      }
+        },
+        { uiConfig: evolvedUi }
+      );
+    }
 
-      const isDirectSelfUpgrade =
-        /خود کو اپ\s?گریڈ|اپ\s?گریڈ کرو|upgrade yourself|self[- ]?upgrade/i.test(
-          command
-        );
+    if (isListLinkedAppsQuery(command)) {
+      const reply = formatLinkedAppsSummary(
+        store.linkedApps,
+        isUrduInput ? 'ur' : 'en'
+      );
+      return finalizeLog({
+        id: `log_${Date.now()}`,
+        command: command.trim(),
+        language: isUrduInput ? 'ur' : 'en',
+        reply,
+        executedActions: [
+          `Checked Linked Apps registry (${store.linkedApps.length} linked)`,
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+    }
 
-      if (isListLinkedAppsQuery(command)) {
-        const reply = formatLinkedAppsSummary(
-          store.linkedApps,
-          isUrduInput ? 'ur' : 'en'
-        );
-        const logEntry: AgentCommandLog = {
-          id: `log_${Date.now()}`,
-          command: command.trim(),
-          language: isUrduInput ? 'ur' : 'en',
-          reply,
-          executedActions: [
-            `Checked Linked Apps registry (${store.linkedApps.length} linked)`,
-          ],
-          timestamp: new Date().toISOString(),
-          status: 'success',
-        };
-        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
-          id: logEntry.id,
-          command: logEntry.command,
-          reply: logEntry.reply,
-          language: logEntry.language,
-          actions: logEntry.executedActions,
-          timestamp: logEntry.timestamp,
-        });
-        store.agentState.commandLogs.unshift(logEntry);
-        saveStore(store);
-        res.json({ store, log: logEntry });
-        return;
-      }
+    if (isSelfNeedsQuery(command)) {
+      const state = analyzeAgentSelfNeeds(
+        store,
+        store.agentState.selfNeedsState
+      );
+      store.agentState.selfNeedsState = state;
+      const reply = formatSelfNeedsSummary(
+        state,
+        isUrduInput ? 'ur' : 'en'
+      );
+      return finalizeLog({
+        id: `log_${Date.now()}`,
+        command: command.trim(),
+        language: isUrduInput ? 'ur' : 'en',
+        reply,
+        executedActions: [
+          `Audited Agent Self-Needs (Readiness ${state.readinessScore}%)`,
+          `Identified ${state.needs.filter((n) => n.status === 'needed').length} pending improvements`,
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+    }
 
-      if (isSelfNeedsQuery(command)) {
-        const state = analyzeAgentSelfNeeds(
-          store,
-          store.agentState.selfNeedsState
-        );
-        store.agentState.selfNeedsState = state;
-        const reply = formatSelfNeedsSummary(
-          state,
-          isUrduInput ? 'ur' : 'en'
-        );
-        const logEntry: AgentCommandLog = {
-          id: `log_${Date.now()}`,
-          command: command.trim(),
-          language: isUrduInput ? 'ur' : 'en',
-          reply,
-          executedActions: [
-            `Audited Agent Self-Needs (Readiness ${state.readinessScore}%)`,
-            `Identified ${state.needs.filter((n) => n.status === 'needed').length} pending improvements`,
-          ],
-          timestamp: new Date().toISOString(),
-          status: 'success',
-        };
-        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
-          id: logEntry.id,
-          command: logEntry.command,
-          reply: logEntry.reply,
-          language: logEntry.language,
-          actions: logEntry.executedActions,
-          timestamp: logEntry.timestamp,
-        });
-        store.agentState.commandLogs.unshift(logEntry);
-        saveStore(store);
-        res.json({ store, log: logEntry });
-        return;
-      }
+    const browserIntent = detectBrowserResearchIntent(command);
+    if (browserIntent.type === 'browse_web') {
+      emitStep({
+        id: 'step_ai',
+        phase: 'ai_reasoning',
+        status: 'active',
+        labelEn: 'Browsing web sources in real time',
+        labelUr: 'لائیو ویب براؤزر سے معلومات تلاش کی جا رہی ہیں',
+        detailEn: browserIntent.targetUrl || browserIntent.query.slice(0, 48),
+        detailUr: browserIntent.targetUrl || browserIntent.query.slice(0, 48),
+      });
+      const researchLog = await performAgentBrowserResearch(store, {
+        query: browserIntent.query,
+        targetUrl: browserIntent.targetUrl,
+      });
+      emitStep({
+        id: 'step_ai',
+        phase: 'ai_reasoning',
+        status: 'done',
+        labelEn: 'Web research grounded',
+        labelUr: 'ویب ریسرچ مکمل ہوگئی',
+        detailEn: `${researchLog.sources.length} verified web sources`,
+        detailUr: `${researchLog.sources.length} تصدیق شدہ ویب ذرائع`,
+      });
+      return finalizeLog({
+        id: `log_${Date.now()}`,
+        command: command.trim(),
+        language: isUrduInput ? 'ur' : 'en',
+        reply: isUrduInput ? researchLog.summaryUr : researchLog.summaryEn,
+        executedActions: [
+          `Browser Search & Grounding (${researchLog.sources.length} verified sources)`,
+          ...researchLog.recommendedSkillsOrTools
+            .slice(0, 2)
+            .map((rec) => `Recommended: ${rec}`),
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+    }
 
-      const browserIntent = detectBrowserResearchIntent(command);
-      if (browserIntent.type === 'browse_web') {
-        const researchLog = await performAgentBrowserResearch(store, {
-          query: browserIntent.query,
-          targetUrl: browserIntent.targetUrl,
-        });
-        const logEntry: AgentCommandLog = {
-          id: `log_${Date.now()}`,
-          command: command.trim(),
-          language: isUrduInput ? 'ur' : 'en',
-          reply: isUrduInput ? researchLog.summaryUr : researchLog.summaryEn,
-          executedActions: [
-            `Browser Search & Grounding (${researchLog.sources.length} verified sources)`,
-            ...researchLog.recommendedSkillsOrTools
-              .slice(0, 2)
-              .map((rec) => `Recommended: ${rec}`),
-          ],
-          timestamp: new Date().toISOString(),
-          status: 'success',
-        };
-        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
-          id: logEntry.id,
-          command: logEntry.command,
-          reply: logEntry.reply,
-          language: logEntry.language,
-          actions: logEntry.executedActions,
-          timestamp: logEntry.timestamp,
-        });
-        store.agentState.commandLogs.unshift(logEntry);
-        saveStore(store);
-        res.json({ store, log: logEntry });
-        return;
-      }
+    if (browserIntent.type === 'auto_link_needs') {
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'active',
+        labelEn: 'Auto-linking needed skill or tool',
+        labelUr: 'ضروری سکل یا ٹول خودکار لنک ہو رہا ہے',
+      });
+      const linked = await linkAgentNeed(store, {
+        customTitle: browserIntent.goal,
+      });
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'done',
+        labelEn: `Linked ${linked.linkedName}`,
+        labelUr: `${linked.linkedName} لنک ہوگیا`,
+      });
+      const reply = isUrduInput
+        ? `ایجنٹ نے ضرورت کے مطابق "${linked.linkedName}" (${linked.linkedType}) خود سے لنک کر لیا ہے! اب تیاری کا اسکور ${store.agentState.selfNeedsState?.readinessScore}% ہے۔`
+        : `Auto-linked "${linked.linkedName}" (${linked.linkedType}) to satisfy agent need. Readiness score is now ${store.agentState.selfNeedsState?.readinessScore}%.`;
+      return finalizeLog({
+        id: `log_${Date.now()}`,
+        command: command.trim(),
+        language: isUrduInput ? 'ur' : 'en',
+        reply,
+        executedActions: [
+          `Auto-linked ${linked.linkedType}: ${linked.linkedName}`,
+          `Readiness updated to ${store.agentState.selfNeedsState?.readinessScore}%`,
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+    }
 
-      if (browserIntent.type === 'auto_link_needs') {
-        const linked = await linkAgentNeed(store, {
-          customTitle: browserIntent.goal,
-        });
-        const reply = isUrduInput
-          ? `ایجنٹ نے ضرورت کے مطابق "${linked.linkedName}" (${linked.linkedType}) خود سے لنک کر لیا ہے! اب تیاری کا اسکور ${store.agentState.selfNeedsState?.readinessScore}% ہے۔`
-          : `Auto-linked "${linked.linkedName}" (${linked.linkedType}) to satisfy agent need. Readiness score is now ${store.agentState.selfNeedsState?.readinessScore}%.`;
-        const logEntry: AgentCommandLog = {
-          id: `log_${Date.now()}`,
-          command: command.trim(),
-          language: isUrduInput ? 'ur' : 'en',
-          reply,
-          executedActions: [
-            `Auto-linked ${linked.linkedType}: ${linked.linkedName}`,
-            `Readiness updated to ${store.agentState.selfNeedsState?.readinessScore}%`,
-          ],
-          timestamp: new Date().toISOString(),
-          status: 'success',
-        };
-        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
-          id: logEntry.id,
-          command: logEntry.command,
-          reply: logEntry.reply,
-          language: logEntry.language,
-          actions: logEntry.executedActions,
-          timestamp: logEntry.timestamp,
-        });
-        store.agentState.commandLogs.unshift(logEntry);
-        saveStore(store);
-        res.json({ store, log: logEntry });
-        return;
-      }
-
-      if (isDirectSelfUpgrade) {
-        const evolved = await evolveFullStackUpgrade(store, command.trim());
-        const logEntry: AgentCommandLog = {
+    const isDirectSelfUpgrade =
+      /خود کو اپ\s?گریڈ|اپ\s?گریڈ کرو|upgrade yourself|self[- ]?upgrade/i.test(
+        command
+      );
+    if (isDirectSelfUpgrade) {
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'active',
+        labelEn: 'Building & verifying full-stack upgrade',
+        labelUr: 'فل اسٹیک اپ گریڈ اور TypeScript چیک جاری ہے',
+      });
+      const evolved = await evolveFullStackUpgrade(store, command.trim());
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'done',
+        labelEn: `Upgraded to v${evolved.version}`,
+        labelUr: `ورژن v${evolved.version} پر اپ گریڈ مکمل`,
+      });
+      return finalizeLog(
+        {
           id: `log_${Date.now()}`,
           command: command.trim(),
           language: isUrduInput ? 'ur' : 'en',
@@ -4204,98 +4344,73 @@ Return concise, crisp fields.`;
           ],
           timestamp: new Date().toISOString(),
           status: 'success',
-        };
-        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
-          id: logEntry.id,
-          command: logEntry.command,
-          reply: logEntry.reply,
-          language: logEntry.language,
-          actions: logEntry.executedActions,
-          timestamp: logEntry.timestamp,
-        });
-        store.agentState.commandLogs.unshift(logEntry);
-        saveStore(store);
-        res.json({ store, log: logEntry, upgrade: evolved });
-        return;
-      }
-
-      const ai = getGeminiClient();
-      const activeMatch = store.matches.find(
-        (m) => m.id === store.activeMatchId
+        },
+        { upgrade: evolved }
       );
-      const activeInn =
-        activeMatch?.innings[activeMatch.currentInningsIndex];
-      const activeRules = store.agentState.upgrades
-        .filter((u) => u.installed && u.enabled)
-        .map((u) => `- ${u.title}: ${u.promptRule}`)
-        .join('\n');
-      const activeSkillRules = (store.agentState.skills ?? [])
-        .filter((s) => s.enabled)
-        .map((s) => `- [Skill: ${s.name}] ${s.systemPromptRule}`)
-        .join('\n');
+    }
 
-      const { memorySystemBlock, conversationHistory } =
-        buildFocusedPromptContext(store.agentState.memory!);
+    // Step 3: Fast Streaming Gemini Reasoning & Planning
+    const ai = getGeminiClient();
+    const activeRules = store.agentState.upgrades
+      .filter((u) => u.installed && u.enabled)
+      .slice(0, 6)
+      .map((u) => `- ${u.title}: ${u.promptRule}`)
+      .join('\n');
+    const activeSkillRules = (store.agentState.skills ?? [])
+      .filter((s) => s.enabled)
+      .slice(0, 6)
+      .map((s) => `- [${s.name}] ${s.systemPromptRule}`)
+      .join('\n');
 
-      const systemContext = `You are CricAgent Studio v${store.agentState.version}, a self-upgrading & self-developing bilingual (Urdu & English) Cricket AI Agent operating a real live scoring, TV broadcasting, player statistics, and cricket app benchmarking platform.
+    const { memorySystemBlock, conversationHistory } =
+      buildFocusedPromptContext(store.agentState.memory!);
+
+    const systemContext = `You are CricAgent Studio v${store.agentState.version}, a fast bilingual (Urdu & English) Cricket AI Agent managing live scoring, TV broadcasting, player stats, app benchmarking, repos & self-upgrades.
 
 ${memorySystemBlock}
 
-Active Upgrade Rules:
-${activeRules || 'None'}
+Upgrades: ${activeRules || 'None'}
+Skills: ${activeSkillRules || 'None'}
+Match: ${activeMatch ? `${activeMatch.title} (${activeMatch.format}), ${activeInn?.battingTeam} ${activeInn?.runs}/${activeInn?.wickets} (${formatOvers(activeInn?.legalBalls ?? 0)} ov) vs ${activeInn?.bowlingTeam}` : 'None'}
+Players: ${store.players.slice(0, 6).map((p) => `${p.name} (${p.runs}r, ${p.wickets}w)`).join(', ')}
+Benchmarks: ${store.benchmarks.slice(0, 5).map((b) => b.appName).join(', ')}
+Linked Apps (${store.linkedApps.length}): ${store.linkedApps.slice(0, 4).map((a) => `${a.name}[${a.connectionType}]`).join(', ') || 'None'}
+Repos (${store.connectedRepos.length}): ${store.connectedRepos.slice(0, 3).map((r) => `${r.name}(${r.functions.length} fns)`).join(', ') || 'None'}
+Pending Self-Needs: ${(store.agentState.selfNeedsState?.needs ?? []).filter((n) => n.status === 'needed').slice(0, 3).map((n) => n.title).join(', ') || 'None'}
 
-Active Agent Skills:
-${activeSkillRules || 'None'}
+Respond in ${isUrduInput ? 'Urdu' : 'English'}.
+Rules: Keep "reply" crisp (1-2 sentences, <45 words) FIRST in JSON. Never claim file/UI changes without emitting EVOLVE_UI, SELF_UPGRADE, or UPDATE_REPO. Return actions: [] for pure Q&A/analysis.
+Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(tickerText,sponsorText,theme), CREATE_MATCH(teamA,teamB,venue,format), BENCHMARK_APP(appName,category,liveScoringScore,broadcastScore,analyticsScore,statsAutomationScore,verdictEn,verdictUr), SELF_UPGRADE(upgradeTitle,upgradeTitleUr,upgradeSummary,upgradeSummaryUr,widgetType,promptRule), EVOLVE_UI, ADD_PLAYER(playerName,playerTeam,playerRole), SCAN_AND_AUTOFIX(errorMessage), DEVELOP_SKILL(skillName,skillNameUr,skillCategory,skillDescription,skillDescriptionUr,skillPromptRule), LINK_APP(sourceUrl,appName), SET_GOAL(goalTitle,goalScope), REMEMBER_FACT(factContent,factCategory), COMPLETE_GOAL, CONNECT_REPO(repoUrl,repoName), READ_REPO_FUNCTIONS(repoName), COMPARE_REPO(repoName,goal), UPDATE_REPO(repoName,goal,targetFilePath), SCAN_SELF_NEEDS, BROWSER_RESEARCH(researchQuery,sourceUrl), LINK_NEEDED_TOOL(needTitle,linkAs).`;
 
-Current Match: ${activeMatch ? `${activeMatch.title} (${activeMatch.format}), ${activeInn?.battingTeam} ${activeInn?.runs}/${activeInn?.wickets} (${formatOvers(activeInn?.legalBalls ?? 0)} ov) vs ${activeInn?.bowlingTeam}` : 'None'}
-Top Players in DB: ${store.players.slice(0, 8).map((p) => `${p.name} (${p.runs} runs, ${p.wickets} wkts)`).join(', ')}
-Benchmarked Apps: ${store.benchmarks.map((b) => b.appName).join(', ')}
-Linked Apps (${store.linkedApps.length}): ${store.linkedApps.length > 0 ? store.linkedApps.map((a) => `${a.name} [${a.connectionType}${a.sourceUrl ? `: ${a.sourceUrl}` : ''}]`).join(', ') : 'None yet'}
-Connected Repositories (${store.connectedRepos.length}): ${store.connectedRepos.length > 0 ? store.connectedRepos.map((r) => `${r.name} (${r.filesCount} files, ${r.functions.length} functions: ${r.functions.slice(0, 6).map((f) => f.name).join(', ')})`).join(' | ') : 'None yet'}
-Agent Self-Needs Readiness (${store.agentState.selfNeedsState?.readinessScore ?? 50}%): Pending Needs = ${(store.agentState.selfNeedsState?.needs ?? []).filter((n) => n.status === 'needed').slice(0, 4).map((n) => n.title).join(', ') || 'None'}
+    emitStep({
+      id: 'step_ai',
+      phase: 'ai_reasoning',
+      status: 'active',
+      labelEn: 'Thinking & streaming response',
+      labelUr: 'جواب اور ایکشنز لائیو تیار کیے جا رہے ہیں',
+      detailEn: 'Fast mode',
+      detailUr: 'فاسٹ موڈ',
+    });
 
-Respond in ${isUrduInput ? 'Urdu (with clear cricket terms)' : 'English'} matching the user's command.
-CRITICAL MEMORY & FOCUS RULES:
-- Use the multi-turn conversation history and pinned memory facts above so you NEVER forget prior context or repeat already-resolved confusion.
-- Stay strictly focused on the PRIMARY LOCKED GOAL (if set) and the user's immediate request. NEVER mix parked goals or unrelated side tasks into actions or replies.
-- NEVER claim you changed frontend or backend files/UI unless you emit EVOLVE_UI or SELF_UPGRADE or UPDATE_REPO in actions.
-Also return concrete executable "actions" that mutate the live app whenever the user asks to:
-1) score runs/wicket ("SCORE_BALL" with runs, extraType, isWicket)
-2) update broadcast ticker/sponsor/theme ("UPDATE_BROADCAST" with tickerText, sponsorText, theme)
-3) create a match ("CREATE_MATCH" with teamA, teamB, venue, format)
-4) benchmark/review a cricket app ("BENCHMARK_APP" with appName, category, liveScoringScore, broadcastScore, analyticsScore, statsAutomationScore, verdictEn, verdictUr)
-5) upgrade yourself or add a new full-stack cricket tool ("SELF_UPGRADE" with upgradeTitle, upgradeTitleUr, upgradeSummary, upgradeSummaryUr, widgetType, promptRule)
-6) redesign/simplify/modernize the Command Console or UI ("EVOLVE_UI")
-7) boost/update a player's career stat note or add a player ("ADD_PLAYER" with playerName, playerTeam, playerRole)
-8) scan, debug, or auto-fix errors in the app ("SCAN_AND_AUTOFIX" with errorMessage)
-9) develop & register a new reusable skill ("DEVELOP_SKILL" with skillName, skillNameUr, skillCategory, skillDescription, skillDescriptionUr, skillPromptRule)
-10) link & understand an external app URL ("LINK_APP" with sourceUrl, appName)
-11) lock or switch primary focus goal ("SET_GOAL" with goalTitle, goalScope)
-12) save a permanent fact or rule to memory ("REMEMBER_FACT" with factContent, factCategory)
-13) complete/clear current focus goal ("COMPLETE_GOAL")
-14) connect a GitHub repository URL ("CONNECT_REPO" with repoUrl, repoName)
-15) list/read functions from a connected repository ("READ_REPO_FUNCTIONS" with repoName)
-16) run goal-based comparative review on a connected repository ("COMPARE_REPO" with repoName, goal)
-17) add/write a goal-based code update to a connected repository ("UPDATE_REPO" with repoName, goal, targetFilePath)
-18) audit agent's own missing needs/skills ("SCAN_SELF_NEEDS")
-19) research info online via browser ("BROWSER_RESEARCH" with researchQuery, sourceUrl)
-20) auto-link a needed skill or tool ("LINK_NEEDED_TOOL" with needTitle, linkAs)
-Keep "reply" concise (1-2 crisp sentences, under 45 words) and keep all string fields short; NEVER write source code or markdown inside JSON fields (the TypeScript compiler pipeline generates the code files separately). If the command is informational/analytical, return actions: [] and give a sharp, focused cricket answer using your memory.`;
-
-      const parsed = await generateJsonWithFallback<{
-        reply: string;
-        actions: Array<Record<string, unknown>>;
-      }>(ai, {
+    let lastPreviewSent = '';
+    const parsed = await generateJsonStreamWithFallback<{
+      reply: string;
+      actions: Array<Record<string, unknown>>;
+    }>(
+      ai,
+      {
         contents: [
-          ...conversationHistory,
+          ...conversationHistory.slice(-8),
           { role: 'user', parts: [{ text: command.trim() }] },
         ],
         config: {
           systemInstruction: systemContext,
-          maxOutputTokens: 4096,
+          maxOutputTokens: 2048,
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
+            propertyOrdering: ['reply', 'actions'],
             properties: {
               reply: { type: Type.STRING },
               actions: {
@@ -4358,488 +4473,604 @@ Keep "reply" concise (1-2 crisp sentences, under 45 words) and keep all string f
             required: ['reply', 'actions'],
           },
         },
+      },
+      (accumulated) => {
+        const preview = extractPartialJsonReply(accumulated);
+        if (preview && preview !== lastPreviewSent) {
+          lastPreviewSent = preview;
+          callbacks?.onPreview?.(preview, Date.now() - startMs);
+        }
+      }
+    );
+
+    emitStep({
+      id: 'step_ai',
+      phase: 'ai_reasoning',
+      status: 'done',
+      labelEn: 'Generated response plan',
+      labelUr: 'جواب اور منصوبہ تیار ہوگیا',
+      detailEn: `${(parsed.actions ?? []).length} actions`,
+      detailUr: `${(parsed.actions ?? []).length} ایکشنز`,
+    });
+
+    const executedDescriptions: string[] = [];
+
+    if ((parsed.actions ?? []).length > 0) {
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'active',
+        labelEn: 'Executing app updates',
+        labelUr: 'ایپ میں تبدیلیاں لاگو کی جا رہی ہیں',
       });
+    }
 
-      const executedDescriptions: string[] = [];
-
-      for (const act of parsed.actions ?? []) {
-        const type = String(act.type || '');
-        if (type === 'SCORE_BALL') {
-          const mIdx = store.matches.findIndex(
-            (m) => m.id === store.activeMatchId
+    for (const act of parsed.actions ?? []) {
+      const type = String(act.type || '');
+      if (type === 'SCORE_BALL') {
+        const mIdx = store.matches.findIndex(
+          (m) => m.id === store.activeMatchId
+        );
+        if (mIdx !== -1) {
+          const resBall = scoreBall(
+            store.matches[mIdx],
+            {
+              runs: Number(act.runs ?? 0),
+              extraType: (act.extraType as ScoreBallInput['extraType']) ?? 'none',
+              isWicket: Boolean(act.isWicket),
+            },
+            store.players
           );
-          if (mIdx !== -1) {
-            const resBall = scoreBall(
-              store.matches[mIdx],
-              {
-                runs: Number(act.runs ?? 0),
-                extraType: (act.extraType as ScoreBallInput['extraType']) ?? 'none',
-                isWicket: Boolean(act.isWicket),
-              },
-              store.players
-            );
-            store.matches[mIdx] = resBall.nextMatch;
-            store.players = resBall.nextPlayers;
-            syncBroadcastTicker(store);
-            executedDescriptions.push(
-              `Scored ball (${resBall.ballEvent.label}) & synced player stats`
-            );
-          }
-        } else if (type === 'UPDATE_BROADCAST') {
-          if (typeof act.tickerText === 'string' && act.tickerText) {
-            store.broadcastConfig.tickerText = act.tickerText;
-          }
-          if (typeof act.sponsorText === 'string' && act.sponsorText) {
-            store.broadcastConfig.sponsorText = act.sponsorText;
-          }
-          if (
-            act.theme === 'emerald' ||
-            act.theme === 'slate' ||
-            act.theme === 'amber'
-          ) {
-            store.broadcastConfig.theme = act.theme;
-          }
-          executedDescriptions.push('Updated live TV broadcast overlay');
-        } else if (type === 'CREATE_MATCH' && typeof act.teamA === 'string' && typeof act.teamB === 'string') {
-          const teamA = act.teamA;
-          const teamB = act.teamB;
-          const fallbackA = store.players.slice(0, 5).map((p) => p.id);
-          const fallbackB = store.players.slice(5, 10).map((p) => p.id);
-          const newMatch: MatchState = {
-            id: `match_${Date.now()}`,
-            title: `${teamA} vs ${teamB}`,
-            venue: typeof act.venue === 'string' ? act.venue : 'National Stadium',
-            format:
-              act.format === 'ODI' || act.format === 'T10' ? act.format : 'T20',
-            oversLimit: act.format === 'ODI' ? 50 : act.format === 'T10' ? 10 : 20,
-            status: 'live',
-            teamA,
-            teamAShort: teamA.slice(0, 3).toUpperCase(),
-            teamB,
-            teamBShort: teamB.slice(0, 3).toUpperCase(),
-            teamAPlayers: fallbackA,
-            teamBPlayers: fallbackB,
-            currentInningsIndex: 0,
-            innings: [
-              {
-                inningsNumber: 1,
-                battingTeam: teamA,
-                bowlingTeam: teamB,
-                runs: 0,
-                wickets: 0,
-                legalBalls: 0,
-                extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
-                strikerId: fallbackA[0],
-                nonStrikerId: fallbackA[1],
-                bowlerId: fallbackB[0],
-                batters: [
-                  {
-                    playerId: fallbackA[0],
-                    name:
-                      store.players.find((p) => p.id === fallbackA[0])?.name ??
-                      'Batter 1',
-                    runs: 0,
-                    balls: 0,
-                    fours: 0,
-                    sixes: 0,
-                    isOut: false,
-                    dismissalText: 'not out',
-                  },
-                  {
-                    playerId: fallbackA[1],
-                    name:
-                      store.players.find((p) => p.id === fallbackA[1])?.name ??
-                      'Batter 2',
-                    runs: 0,
-                    balls: 0,
-                    fours: 0,
-                    sixes: 0,
-                    isOut: false,
-                    dismissalText: 'not out',
-                  },
-                ],
-                bowlers: [
-                  {
-                    playerId: fallbackB[0],
-                    name:
-                      store.players.find((p) => p.id === fallbackB[0])?.name ??
-                      'Bowler 1',
-                    legalBalls: 0,
-                    maidens: 0,
-                    runsConceded: 0,
-                    wickets: 0,
-                    wides: 0,
-                    noBalls: 0,
-                  },
-                ],
-                fallOfWickets: [],
-                ballHistory: [],
-              },
-            ],
-          };
-          store.matches.unshift(newMatch);
-          store.activeMatchId = newMatch.id;
-          syncBroadcastTicker(store);
-          executedDescriptions.push(`Created & activated match: ${newMatch.title}`);
-        } else if (type === 'BENCHMARK_APP' && typeof act.appName === 'string') {
-          const bench: BenchmarkApp = {
-            id: `bench_${Date.now()}`,
-            appName: act.appName,
-            category:
-              typeof act.category === 'string' ? act.category : 'Cricket App',
-            liveScoringScore: Number(act.liveScoringScore ?? 85),
-            broadcastScore: Number(act.broadcastScore ?? 78),
-            analyticsScore: Number(act.analyticsScore ?? 82),
-            statsAutomationScore: Number(act.statsAutomationScore ?? 84),
-            strengths: ['Reviewed via AI Command Console'],
-            gaps: ['Missing bilingual command & self-upgrade architecture'],
-            verdictEn:
-              typeof act.verdictEn === 'string'
-                ? act.verdictEn
-                : 'Evaluated by CricAgent.',
-            verdictUr:
-              typeof act.verdictUr === 'string'
-                ? act.verdictUr
-                : 'ایجنٹ کے ذریعے جائزہ مکمل۔',
-            analyzedAt: new Date().toISOString(),
-          };
-          store.benchmarks.unshift(bench);
-          executedDescriptions.push(`Benchmarked app: ${bench.appName}`);
-        } else if (type === 'SELF_UPGRADE') {
-          const evolved = await evolveFullStackUpgrade(store, command.trim(), {
-            title:
-              typeof act.upgradeTitle === 'string' && act.upgradeTitle
-                ? act.upgradeTitle
-                : undefined,
-            titleUr:
-              typeof act.upgradeTitleUr === 'string' && act.upgradeTitleUr
-                ? act.upgradeTitleUr
-                : undefined,
-            summary:
-              typeof act.upgradeSummary === 'string' && act.upgradeSummary
-                ? act.upgradeSummary
-                : undefined,
-            summaryUr:
-              typeof act.upgradeSummaryUr === 'string' && act.upgradeSummaryUr
-                ? act.upgradeSummaryUr
-                : undefined,
-            promptRule:
-              typeof act.promptRule === 'string' && act.promptRule
-                ? act.promptRule
-                : undefined,
-          });
-          executedDescriptions.push(
-            `Full-Stack Self-Upgrade v${evolved.version}: Backend ${evolved.evolution?.endpoint} + Frontend ${evolved.evolution?.frontendFile}`
-          );
-        } else if (type === 'EVOLVE_UI') {
-          const evolvedUi = await evolveUiDesign(store, command.trim());
-          executedDescriptions.push(
-            `UI Evolution applied: ${evolvedUi.consoleStyle} (${evolvedUi.consoleEaseMode})`
-          );
-        } else if (type === 'LINK_APP' && typeof act.sourceUrl === 'string') {
-          const linked = await linkAndUnderstandExternalApp(store, {
-            name: typeof act.appName === 'string' ? act.appName : undefined,
-            connectionType: 'url',
-            sourceUrl: act.sourceUrl,
-          });
-          executedDescriptions.push(
-            `Linked external app: ${linked.name} (${linked.connectionType})`
-          );
-        } else if (type === 'ADD_PLAYER' && typeof act.playerName === 'string') {
-          const created: PlayerProfile = {
-            id: `p_${Date.now()}`,
-            name: act.playerName,
-            nameUr: act.playerName,
-            team:
-              typeof act.playerTeam === 'string'
-                ? act.playerTeam
-                : 'Lahore Falcons',
-            role:
-              act.playerRole === 'Bowler' ||
-              act.playerRole === 'Batter' ||
-              act.playerRole === 'Wicket-Keeper'
-                ? act.playerRole
-                : 'All-Rounder',
-            battingStyle: 'Right-hand bat',
-            bowlingStyle: 'Right-arm medium',
-            matches: 1,
-            innings: 1,
-            runs: 0,
-            ballsFaced: 0,
-            fours: 0,
-            sixes: 0,
-            highScore: 0,
-            notOuts: 0,
-            wickets: 0,
-            ballsBowled: 0,
-            runsConceded: 0,
-            bestBowlingWickets: 0,
-            bestBowlingRuns: 0,
-          };
-          store.players.unshift(created);
-          executedDescriptions.push(`Added player: ${created.name}`);
-        } else if (type === 'SCAN_AND_AUTOFIX') {
-          const healed = autoHealStore(
-            store,
-            'manual',
-            typeof act.errorMessage === 'string' ? act.errorMessage : command.trim()
-          );
-          store = healed.healedStore;
+          store.matches[mIdx] = resBall.nextMatch;
+          store.players = resBall.nextPlayers;
           syncBroadcastTicker(store);
           executedDescriptions.push(
-            healed.incidentsAdded.length > 0
-              ? `Scanned & auto-fixed ${healed.incidentsAdded.length} issue(s)`
-              : 'Ran full integrity scan — system 100% healthy'
+            `Scored ball (${resBall.ballEvent.label}) & synced player stats`
           );
-        } else if (type === 'DEVELOP_SKILL') {
-          const nextVer = bumpMinorVersion(store.agentState.version);
-          const sName =
-            typeof act.skillName === 'string' && act.skillName
-              ? act.skillName
-              : 'AI Developed Tactical Skill';
-          const sNameUr =
-            typeof act.skillNameUr === 'string' && act.skillNameUr
-              ? act.skillNameUr
-              : 'خودکار تیار کردہ کرکٹ سکل';
-          const validCats: AgentSkill['category'][] = [
-            'scoring',
-            'broadcast',
-            'analytics',
-            'coaching',
-            'automation',
-          ];
-          const sCat = validCats.includes(act.skillCategory as AgentSkill['category'])
-            ? (act.skillCategory as AgentSkill['category'])
-            : 'analytics';
-          const createdSkill: AgentSkill = {
-            id: `skill_${Date.now()}`,
-            slug: sName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-            name: sName,
-            nameUr: sNameUr,
-            category: sCat,
-            version: nextVer,
-            description:
-              typeof act.skillDescription === 'string' && act.skillDescription
-                ? act.skillDescription
-                : 'Autonomously developed skill via Command Console.',
-            descriptionUr:
-              typeof act.skillDescriptionUr === 'string' && act.skillDescriptionUr
-                ? act.skillDescriptionUr
-                : 'صارف کی ہدایت پر خودکار طور پر تیار کی گئی سکل۔',
-            systemPromptRule:
-              typeof act.skillPromptRule === 'string' && act.skillPromptRule
-                ? act.skillPromptRule
-                : `Apply ${sName} in match analysis.`,
-            triggerKeywords: [sName.toLowerCase()],
-            formulaType: 'custom_calculator',
-            enabled: true,
-            autoDeveloped: true,
-            usageCount: 1,
-            createdAt: new Date().toISOString(),
-          };
-          const m = store.matches.find((x) => x.id === store.activeMatchId);
-          const out = executeAgentSkill(createdSkill, m, store.players);
-          createdSkill.lastRunOutputEn = out.outputEn;
-          createdSkill.lastRunOutputUr = out.outputUr;
-          store.agentState.skills = [createdSkill, ...(store.agentState.skills ?? [])];
-          store.agentState.version = nextVer;
-          store.agentState.capabilities.push(`Skill: ${createdSkill.name}`);
-          executedDescriptions.push(`Self-developed skill: ${createdSkill.name}`);
-        } else if (type === 'SET_GOAL' && typeof act.goalTitle === 'string') {
-          const resGoal = setOrSwitchGoal(
+        }
+      } else if (type === 'UPDATE_BROADCAST') {
+        if (typeof act.tickerText === 'string' && act.tickerText) {
+          store.broadcastConfig.tickerText = act.tickerText;
+        }
+        if (typeof act.sponsorText === 'string' && act.sponsorText) {
+          store.broadcastConfig.sponsorText = act.sponsorText;
+        }
+        if (
+          act.theme === 'emerald' ||
+          act.theme === 'slate' ||
+          act.theme === 'amber'
+        ) {
+          store.broadcastConfig.theme = act.theme;
+        }
+        executedDescriptions.push('Updated live TV broadcast overlay');
+      } else if (type === 'CREATE_MATCH' && typeof act.teamA === 'string' && typeof act.teamB === 'string') {
+        const teamA = act.teamA;
+        const teamB = act.teamB;
+        const fallbackA = store.players.slice(0, 5).map((p) => p.id);
+        const fallbackB = store.players.slice(5, 10).map((p) => p.id);
+        const newMatch: MatchState = {
+          id: `match_${Date.now()}`,
+          title: `${teamA} vs ${teamB}`,
+          venue: typeof act.venue === 'string' ? act.venue : 'National Stadium',
+          format:
+            act.format === 'ODI' || act.format === 'T10' ? act.format : 'T20',
+          oversLimit: act.format === 'ODI' ? 50 : act.format === 'T10' ? 10 : 20,
+          status: 'live',
+          teamA,
+          teamAShort: teamA.slice(0, 3).toUpperCase(),
+          teamB,
+          teamBShort: teamB.slice(0, 3).toUpperCase(),
+          teamAPlayers: fallbackA,
+          teamBPlayers: fallbackB,
+          currentInningsIndex: 0,
+          innings: [
+            {
+              inningsNumber: 1,
+              battingTeam: teamA,
+              bowlingTeam: teamB,
+              runs: 0,
+              wickets: 0,
+              legalBalls: 0,
+              extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
+              strikerId: fallbackA[0],
+              nonStrikerId: fallbackA[1],
+              bowlerId: fallbackB[0],
+              batters: [
+                {
+                  playerId: fallbackA[0],
+                  name:
+                    store.players.find((p) => p.id === fallbackA[0])?.name ??
+                    'Batter 1',
+                  runs: 0,
+                  balls: 0,
+                  fours: 0,
+                  sixes: 0,
+                  isOut: false,
+                  dismissalText: 'not out',
+                },
+                {
+                  playerId: fallbackA[1],
+                  name:
+                    store.players.find((p) => p.id === fallbackA[1])?.name ??
+                    'Batter 2',
+                  runs: 0,
+                  balls: 0,
+                  fours: 0,
+                  sixes: 0,
+                  isOut: false,
+                  dismissalText: 'not out',
+                },
+              ],
+              bowlers: [
+                {
+                  playerId: fallbackB[0],
+                  name:
+                    store.players.find((p) => p.id === fallbackB[0])?.name ??
+                    'Bowler 1',
+                  legalBalls: 0,
+                  maidens: 0,
+                  runsConceded: 0,
+                  wickets: 0,
+                  wides: 0,
+                  noBalls: 0,
+                },
+              ],
+              fallOfWickets: [],
+              ballHistory: [],
+            },
+          ],
+        };
+        store.matches.unshift(newMatch);
+        store.activeMatchId = newMatch.id;
+        syncBroadcastTicker(store);
+        executedDescriptions.push(`Created & activated match: ${newMatch.title}`);
+      } else if (type === 'BENCHMARK_APP' && typeof act.appName === 'string') {
+        const bench: BenchmarkApp = {
+          id: `bench_${Date.now()}`,
+          appName: act.appName,
+          category:
+            typeof act.category === 'string' ? act.category : 'Cricket App',
+          liveScoringScore: Number(act.liveScoringScore ?? 85),
+          broadcastScore: Number(act.broadcastScore ?? 78),
+          analyticsScore: Number(act.analyticsScore ?? 82),
+          statsAutomationScore: Number(act.statsAutomationScore ?? 84),
+          strengths: ['Reviewed via AI Command Console'],
+          gaps: ['Missing bilingual command & self-upgrade architecture'],
+          verdictEn:
+            typeof act.verdictEn === 'string'
+              ? act.verdictEn
+              : 'Evaluated by CricAgent.',
+          verdictUr:
+            typeof act.verdictUr === 'string'
+              ? act.verdictUr
+              : 'ایجنٹ کے ذریعے جائزہ مکمل۔',
+          analyzedAt: new Date().toISOString(),
+        };
+        store.benchmarks.unshift(bench);
+        executedDescriptions.push(`Benchmarked app: ${bench.appName}`);
+      } else if (type === 'SELF_UPGRADE') {
+        const evolved = await evolveFullStackUpgrade(store, command.trim(), {
+          title:
+            typeof act.upgradeTitle === 'string' && act.upgradeTitle
+              ? act.upgradeTitle
+              : undefined,
+          titleUr:
+            typeof act.upgradeTitleUr === 'string' && act.upgradeTitleUr
+              ? act.upgradeTitleUr
+              : undefined,
+          summary:
+            typeof act.upgradeSummary === 'string' && act.upgradeSummary
+              ? act.upgradeSummary
+              : undefined,
+          summaryUr:
+            typeof act.upgradeSummaryUr === 'string' && act.upgradeSummaryUr
+              ? act.upgradeSummaryUr
+              : undefined,
+          promptRule:
+            typeof act.promptRule === 'string' && act.promptRule
+              ? act.promptRule
+              : undefined,
+        });
+        executedDescriptions.push(
+          `Full-Stack Self-Upgrade v${evolved.version}: Backend ${evolved.evolution?.endpoint} + Frontend ${evolved.evolution?.frontendFile}`
+        );
+      } else if (type === 'EVOLVE_UI') {
+        const evolvedUi = await evolveUiDesign(store, command.trim());
+        executedDescriptions.push(
+          `UI Evolution applied: ${evolvedUi.consoleStyle} (${evolvedUi.consoleEaseMode})`
+        );
+      } else if (type === 'LINK_APP' && typeof act.sourceUrl === 'string') {
+        const linked = await linkAndUnderstandExternalApp(store, {
+          name: typeof act.appName === 'string' ? act.appName : undefined,
+          connectionType: 'url',
+          sourceUrl: act.sourceUrl,
+        });
+        executedDescriptions.push(
+          `Linked external app: ${linked.name} (${linked.connectionType})`
+        );
+      } else if (type === 'ADD_PLAYER' && typeof act.playerName === 'string') {
+        const created: PlayerProfile = {
+          id: `p_${Date.now()}`,
+          name: act.playerName,
+          nameUr: act.playerName,
+          team:
+            typeof act.playerTeam === 'string'
+              ? act.playerTeam
+              : 'Lahore Falcons',
+          role:
+            act.playerRole === 'Bowler' ||
+            act.playerRole === 'Batter' ||
+            act.playerRole === 'Wicket-Keeper'
+              ? act.playerRole
+              : 'All-Rounder',
+          battingStyle: 'Right-hand bat',
+          bowlingStyle: 'Right-arm medium',
+          matches: 1,
+          innings: 1,
+          runs: 0,
+          ballsFaced: 0,
+          fours: 0,
+          sixes: 0,
+          highScore: 0,
+          notOuts: 0,
+          wickets: 0,
+          ballsBowled: 0,
+          runsConceded: 0,
+          bestBowlingWickets: 0,
+          bestBowlingRuns: 0,
+        };
+        store.players.unshift(created);
+        executedDescriptions.push(`Added player: ${created.name}`);
+      } else if (type === 'SCAN_AND_AUTOFIX') {
+        const healed = autoHealStore(
+          store,
+          'manual',
+          typeof act.errorMessage === 'string' ? act.errorMessage : command.trim()
+        );
+        store = healed.healedStore;
+        syncBroadcastTicker(store);
+        executedDescriptions.push(
+          healed.incidentsAdded.length > 0
+            ? `Scanned & auto-fixed ${healed.incidentsAdded.length} issue(s)`
+            : 'Ran full integrity scan — system 100% healthy'
+        );
+      } else if (type === 'DEVELOP_SKILL') {
+        const nextVer = bumpMinorVersion(store.agentState.version);
+        const sName =
+          typeof act.skillName === 'string' && act.skillName
+            ? act.skillName
+            : 'AI Developed Tactical Skill';
+        const sNameUr =
+          typeof act.skillNameUr === 'string' && act.skillNameUr
+            ? act.skillNameUr
+            : 'خودکار تیار کردہ کرکٹ سکل';
+        const validCats: AgentSkill['category'][] = [
+          'scoring',
+          'broadcast',
+          'analytics',
+          'coaching',
+          'automation',
+        ];
+        const sCat = validCats.includes(act.skillCategory as AgentSkill['category'])
+          ? (act.skillCategory as AgentSkill['category'])
+          : 'analytics';
+        const createdSkill: AgentSkill = {
+          id: `skill_${Date.now()}`,
+          slug: sName.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          name: sName,
+          nameUr: sNameUr,
+          category: sCat,
+          version: nextVer,
+          description:
+            typeof act.skillDescription === 'string' && act.skillDescription
+              ? act.skillDescription
+              : 'Autonomously developed skill via Command Console.',
+          descriptionUr:
+            typeof act.skillDescriptionUr === 'string' && act.skillDescriptionUr
+              ? act.skillDescriptionUr
+              : 'صارف کی ہدایت پر خودکار طور پر تیار کی گئی سکل۔',
+          systemPromptRule:
+            typeof act.skillPromptRule === 'string' && act.skillPromptRule
+              ? act.skillPromptRule
+              : `Apply ${sName} in match analysis.`,
+          triggerKeywords: [sName.toLowerCase()],
+          formulaType: 'custom_calculator',
+          enabled: true,
+          autoDeveloped: true,
+          usageCount: 1,
+          createdAt: new Date().toISOString(),
+        };
+        const m = store.matches.find((x) => x.id === store.activeMatchId);
+        const out = executeAgentSkill(createdSkill, m, store.players);
+        createdSkill.lastRunOutputEn = out.outputEn;
+        createdSkill.lastRunOutputUr = out.outputUr;
+        store.agentState.skills = [createdSkill, ...(store.agentState.skills ?? [])];
+        store.agentState.version = nextVer;
+        store.agentState.capabilities.push(`Skill: ${createdSkill.name}`);
+        executedDescriptions.push(`Self-developed skill: ${createdSkill.name}`);
+      } else if (type === 'SET_GOAL' && typeof act.goalTitle === 'string') {
+        const resGoal = setOrSwitchGoal(
+          store.agentState.memory!,
+          act.goalTitle,
+          typeof act.goalScope === 'string' ? act.goalScope : undefined,
+          'activate'
+        );
+        store.agentState.memory = resGoal.nextMemory;
+        executedDescriptions.push(`Locked focus goal: ${resGoal.goal.title}`);
+      } else if (type === 'REMEMBER_FACT' && typeof act.factContent === 'string') {
+        const validCats: MemoryFact['category'][] = [
+          'rule',
+          'preference',
+          'decision',
+          'context',
+        ];
+        const cat = validCats.includes(act.factCategory as MemoryFact['category'])
+          ? (act.factCategory as MemoryFact['category'])
+          : 'context';
+        const resFact = upsertPinnedFact(
+          store.agentState.memory!,
+          act.factContent,
+          cat
+        );
+        store.agentState.memory = resFact.nextMemory;
+        executedDescriptions.push(`Pinned memory fact (${cat})`);
+      } else if (type === 'COMPLETE_GOAL') {
+        const activeG = getActiveGoal(store.agentState.memory!);
+        if (activeG) {
+          store.agentState.memory = updateGoalStatus(
             store.agentState.memory!,
-            act.goalTitle,
-            typeof act.goalScope === 'string' ? act.goalScope : undefined,
-            'activate'
+            activeG.id,
+            'complete'
           );
-          store.agentState.memory = resGoal.nextMemory;
-          executedDescriptions.push(`Locked focus goal: ${resGoal.goal.title}`);
-        } else if (type === 'REMEMBER_FACT' && typeof act.factContent === 'string') {
-          const validCats: MemoryFact['category'][] = [
-            'rule',
-            'preference',
-            'decision',
-            'context',
-          ];
-          const cat = validCats.includes(act.factCategory as MemoryFact['category'])
-            ? (act.factCategory as MemoryFact['category'])
-            : 'context';
-          const resFact = upsertPinnedFact(
-            store.agentState.memory!,
-            act.factContent,
-            cat
-          );
-          store.agentState.memory = resFact.nextMemory;
-          executedDescriptions.push(`Pinned memory fact (${cat})`);
-        } else if (type === 'COMPLETE_GOAL') {
-          const activeGoal = getActiveGoal(store.agentState.memory!);
-          if (activeGoal) {
-            store.agentState.memory = updateGoalStatus(
-              store.agentState.memory!,
-              activeGoal.id,
-              'complete'
-            );
-            executedDescriptions.push(`Completed goal: ${activeGoal.title}`);
-          }
-        } else if (type === 'CONNECT_REPO' && typeof act.repoUrl === 'string') {
-          const repoId = sanitizeRepoId(
-            `repo_${Date.now()}_${typeof act.repoName === 'string' ? act.repoName : 'gh'}`
-          );
-          const synced = await fetchGitHubRepoToWorkspace(repoId, act.repoUrl);
-          const connected: ConnectedRepo = {
-            id: repoId,
-            name:
-              typeof act.repoName === 'string' && act.repoName
-                ? act.repoName
-                : `${synced.owner}/${synced.repoName}`,
-            sourceType: 'github',
-            repoUrl: synced.normalizedUrl,
-            owner: synced.owner,
-            repoName: synced.repoName,
-            branch: synced.branch,
-            filesCount: synced.filePaths.length,
-            filePaths: synced.filePaths,
-            functions: synced.functions,
-            updates: [],
-            lastSyncedAt: new Date().toISOString(),
-          };
-          store.connectedRepos = [connected, ...store.connectedRepos];
-          executedDescriptions.push(
-            `Connected repo ${connected.name} (${connected.functions.length} functions parsed)`
-          );
-        } else if (type === 'READ_REPO_FUNCTIONS') {
-          const targetRepo =
-            (typeof act.repoName === 'string' &&
-              store.connectedRepos.find((r) =>
-                r.name.toLowerCase().includes(act.repoName!.toString().toLowerCase())
-              )) ||
-            store.connectedRepos[0];
-          if (targetRepo) {
-            parsed.reply = formatRepoFunctionsSummary(
-              targetRepo,
-              isUrduInput ? 'ur' : 'en'
-            );
-            executedDescriptions.push(
-              `Read ${targetRepo.functions.length} functions from ${targetRepo.name}`
-            );
-          }
-        } else if (type === 'COMPARE_REPO' || type === 'UPDATE_REPO') {
-          const targetRepo =
-            (typeof act.repoName === 'string' &&
-              store.connectedRepos.find((r) =>
-                r.name.toLowerCase().includes(act.repoName!.toString().toLowerCase())
-              )) ||
-            store.connectedRepos[0];
-          if (targetRepo) {
-            const taskGoal =
-              typeof act.goal === 'string' && act.goal.trim()
-                ? act.goal.trim()
-                : command.trim();
-            const taskRes = await runRepoGoalTask(
-              store,
-              targetRepo,
-              type === 'UPDATE_REPO' ? 'update' : 'compare',
-              taskGoal,
-              typeof act.targetFilePath === 'string' ? act.targetFilePath : undefined
-            );
-            if (type === 'UPDATE_REPO' && taskRes.updateRecord) {
-              parsed.reply = isUrduInput
-                ? taskRes.updateRecord.summaryUr
-                : taskRes.updateRecord.summaryEn;
-              executedDescriptions.push(
-                `Updated repo file ${taskRes.updateRecord.filePath} in ${targetRepo.name}`
-              );
-            } else if (taskRes.comparison) {
-              parsed.reply = isUrduInput
-                ? taskRes.comparison.summaryUr
-                : taskRes.comparison.summaryEn;
-              executedDescriptions.push(
-                `Completed comparative review of ${targetRepo.name}`
-              );
-            }
-          }
-        } else if (type === 'SCAN_SELF_NEEDS') {
-          const state = analyzeAgentSelfNeeds(
-            store,
-            store.agentState.selfNeedsState
-          );
-          store.agentState.selfNeedsState = state;
-          parsed.reply = formatSelfNeedsSummary(
-            state,
+          executedDescriptions.push(`Completed goal: ${activeG.title}`);
+        }
+      } else if (type === 'CONNECT_REPO' && typeof act.repoUrl === 'string') {
+        const repoId = sanitizeRepoId(
+          `repo_${Date.now()}_${typeof act.repoName === 'string' ? act.repoName : 'gh'}`
+        );
+        const synced = await fetchGitHubRepoToWorkspace(repoId, act.repoUrl);
+        const connected: ConnectedRepo = {
+          id: repoId,
+          name:
+            typeof act.repoName === 'string' && act.repoName
+              ? act.repoName
+              : `${synced.owner}/${synced.repoName}`,
+          sourceType: 'github',
+          repoUrl: synced.normalizedUrl,
+          owner: synced.owner,
+          repoName: synced.repoName,
+          branch: synced.branch,
+          filesCount: synced.filePaths.length,
+          filePaths: synced.filePaths,
+          functions: synced.functions,
+          updates: [],
+          lastSyncedAt: new Date().toISOString(),
+        };
+        store.connectedRepos = [connected, ...store.connectedRepos];
+        executedDescriptions.push(
+          `Connected repo ${connected.name} (${connected.functions.length} functions parsed)`
+        );
+      } else if (type === 'READ_REPO_FUNCTIONS') {
+        const targetRepo =
+          (typeof act.repoName === 'string' &&
+            store.connectedRepos.find((r) =>
+              r.name.toLowerCase().includes(act.repoName!.toString().toLowerCase())
+            )) ||
+          store.connectedRepos[0];
+        if (targetRepo) {
+          parsed.reply = formatRepoFunctionsSummary(
+            targetRepo,
             isUrduInput ? 'ur' : 'en'
           );
           executedDescriptions.push(
-            `Scanned self-needs (Readiness ${state.readinessScore}%)`
-          );
-        } else if (type === 'BROWSER_RESEARCH') {
-          const q =
-            (typeof act.researchQuery === 'string' && act.researchQuery.trim()) ||
-            command.trim();
-          const log = await performAgentBrowserResearch(store, {
-            query: q,
-            targetUrl: typeof act.sourceUrl === 'string' ? act.sourceUrl : undefined,
-          });
-          parsed.reply = isUrduInput ? log.summaryUr : log.summaryEn;
-          executedDescriptions.push(
-            `Browser Web Research (${log.sources.length} sources)`
-          );
-        } else if (type === 'LINK_NEEDED_TOOL') {
-          const linkAsVal =
-            act.linkAs === 'tool_upgrade' || act.linkAs === 'app_url'
-              ? act.linkAs
-              : 'skill';
-          const linked = await linkAgentNeed(store, {
-            customTitle:
-              typeof act.needTitle === 'string' ? act.needTitle : undefined,
-            linkAs: linkAsVal,
-            sourceUrl:
-              typeof act.sourceUrl === 'string' ? act.sourceUrl : undefined,
-          });
-          executedDescriptions.push(
-            `Auto-linked ${linked.linkedType}: ${linked.linkedName}`
+            `Read ${targetRepo.functions.length} functions from ${targetRepo.name}`
           );
         }
+      } else if (type === 'COMPARE_REPO' || type === 'UPDATE_REPO') {
+        const targetRepo =
+          (typeof act.repoName === 'string' &&
+            store.connectedRepos.find((r) =>
+              r.name.toLowerCase().includes(act.repoName!.toString().toLowerCase())
+            )) ||
+          store.connectedRepos[0];
+        if (targetRepo) {
+          const taskGoal =
+            typeof act.goal === 'string' && act.goal.trim()
+              ? act.goal.trim()
+              : command.trim();
+          const taskRes = await runRepoGoalTask(
+            store,
+            targetRepo,
+            type === 'UPDATE_REPO' ? 'update' : 'compare',
+            taskGoal,
+            typeof act.targetFilePath === 'string' ? act.targetFilePath : undefined
+          );
+          if (type === 'UPDATE_REPO' && taskRes.updateRecord) {
+            parsed.reply = isUrduInput
+              ? taskRes.updateRecord.summaryUr
+              : taskRes.updateRecord.summaryEn;
+            executedDescriptions.push(
+              `Updated repo file ${taskRes.updateRecord.filePath} in ${targetRepo.name}`
+            );
+          } else if (taskRes.comparison) {
+            parsed.reply = isUrduInput
+              ? taskRes.comparison.summaryUr
+              : taskRes.comparison.summaryEn;
+            executedDescriptions.push(
+              `Completed comparative review of ${targetRepo.name}`
+            );
+          }
+        }
+      } else if (type === 'SCAN_SELF_NEEDS') {
+        const state = analyzeAgentSelfNeeds(
+          store,
+          store.agentState.selfNeedsState
+        );
+        store.agentState.selfNeedsState = state;
+        parsed.reply = formatSelfNeedsSummary(
+          state,
+          isUrduInput ? 'ur' : 'en'
+        );
+        executedDescriptions.push(
+          `Scanned self-needs (Readiness ${state.readinessScore}%)`
+        );
+      } else if (type === 'BROWSER_RESEARCH') {
+        const q =
+          (typeof act.researchQuery === 'string' && act.researchQuery.trim()) ||
+          command.trim();
+        const log = await performAgentBrowserResearch(store, {
+          query: q,
+          targetUrl: typeof act.sourceUrl === 'string' ? act.sourceUrl : undefined,
+        });
+        parsed.reply = isUrduInput ? log.summaryUr : log.summaryEn;
+        executedDescriptions.push(
+          `Browser Web Research (${log.sources.length} sources)`
+        );
+      } else if (type === 'LINK_NEEDED_TOOL') {
+        const linkAsVal =
+          act.linkAs === 'tool_upgrade' || act.linkAs === 'app_url'
+            ? act.linkAs
+            : 'skill';
+        const linked = await linkAgentNeed(store, {
+          customTitle:
+            typeof act.needTitle === 'string' ? act.needTitle : undefined,
+          linkAs: linkAsVal,
+          sourceUrl:
+            typeof act.sourceUrl === 'string' ? act.sourceUrl : undefined,
+        });
+        executedDescriptions.push(
+          `Auto-linked ${linked.linkedType}: ${linked.linkedName}`
+        );
       }
+    }
 
-      const logEntry: AgentCommandLog = {
-        id: `log_${Date.now()}`,
-        command: command.trim(),
-        language: isUrduInput ? 'ur' : 'en',
-        reply: parsed.reply,
-        executedActions:
-          executedDescriptions.length > 0
-            ? executedDescriptions
-            : ['Analyzed command & responded'],
-        timestamp: new Date().toISOString(),
-        status: 'success',
-      };
-
-      store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
-        id: logEntry.id,
-        command: logEntry.command,
-        reply: logEntry.reply,
-        language: logEntry.language,
-        actions: logEntry.executedActions,
-        timestamp: logEntry.timestamp,
+    if ((parsed.actions ?? []).length > 0) {
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'done',
+        labelEn: 'Applied actions to live app',
+        labelUr: 'تبدیلیاں لائیو ایپ میں لاگو ہوگئیں',
+        detailEn: executedDescriptions.join(' · ') || 'Synced',
+        detailUr: executedDescriptions.join(' · ') || 'مکمل',
       });
-      store.agentState.commandLogs.unshift(logEntry);
-      saveStore(store);
-      res.json({ store, log: logEntry });
+    }
+
+    return finalizeLog({
+      id: `log_${Date.now()}`,
+      command: command.trim(),
+      language: isUrduInput ? 'ur' : 'en',
+      reply: parsed.reply,
+      executedActions:
+        executedDescriptions.length > 0
+          ? executedDescriptions
+          : ['Analyzed command & responded'],
+      timestamp: new Date().toISOString(),
+      status: 'success',
+    });
+  }
+
+  // Real-time SSE Streaming Command Endpoint (Google Gemini-style live thinking/progress)
+  app.post('/api/agent/command/stream', async (req, res) => {
+    const { command, language } = req.body as {
+      command?: string;
+      language?: LanguageMode;
+    };
+    if (!command?.trim()) {
+      res.status(400).json({ error: 'Command text is required.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const sendSse = (event: string, payload: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    try {
+      const result = await executeAgentCommandPipeline(command, language, {
+        onStep: (step) => sendSse('step', step),
+        onPreview: (replyPreview, elapsedMs) =>
+          sendSse('preview', { replyPreview, elapsedMs }),
+      });
+      sendSse('complete', {
+        store: result.store,
+        log: result.log,
+        ...result.extra,
+      });
+      res.end();
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Agent command execution failed';
+      store = normalizeStore(store);
+      const isUrduInput =
+        /[\u0600-\u06FF]/.test(command) || language === 'ur';
+      const formatted = formatGeminiRouteError(
+        err,
+        'Agent command execution failed'
+      );
       const errLog: AgentCommandLog = {
         id: `log_err_${Date.now()}`,
         command: command.trim(),
         language: isUrduInput ? 'ur' : 'en',
-        reply: msg,
+        reply: formatted.message,
         executedActions: [],
         timestamp: new Date().toISOString(),
         status: 'error',
       };
       store.agentState.commandLogs.unshift(errLog);
       saveStore(store);
-      res.status(500).json({ error: msg, store, log: errLog });
+      sendSse('error', {
+        error: formatted.message,
+        status: formatted.status,
+        store,
+        log: errLog,
+      });
+      res.end();
+    }
+  });
+
+  // Central AI Agent Command Execution Console (Standard JSON POST, shares fast pipeline)
+  app.post('/api/agent/command', async (req, res) => {
+    const { command, language } = req.body as {
+      command: string;
+      language?: LanguageMode;
+    };
+    if (!command?.trim()) {
+      res.status(400).json({ error: 'Command text is required.' });
+      return;
+    }
+    const isUrduInput =
+      /[\u0600-\u06FF]/.test(command) || language === 'ur';
+
+    try {
+      const result = await executeAgentCommandPipeline(command, language);
+      res.json({ store: result.store, log: result.log, ...result.extra });
+    } catch (err) {
+      store = normalizeStore(store);
+      const formatted = formatGeminiRouteError(
+        err,
+        'Agent command execution failed'
+      );
+      const errLog: AgentCommandLog = {
+        id: `log_err_${Date.now()}`,
+        command: command.trim(),
+        language: isUrduInput ? 'ur' : 'en',
+        reply: formatted.message,
+        executedActions: [],
+        timestamp: new Date().toISOString(),
+        status: 'error',
+      };
+      store.agentState.commandLogs.unshift(errLog);
+      saveStore(store);
+      res.status(formatted.status).json({
+        error: formatted.message,
+        store,
+        log: errLog,
+      });
     }
   });
 

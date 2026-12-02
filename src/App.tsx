@@ -9,12 +9,14 @@ import { PlayersStatsView } from './components/PlayersStatsView';
 import { TopNav, type ActiveTab } from './components/TopNav';
 import type {
   AgentCommandLog,
+  AgentTraceStep,
   AppStore,
   BroadcastConfig,
   LanguageMode,
   PlayerProfile,
 } from './types/cricket';
 import type { ScoreBallInput } from './utils/cricketEngine';
+import { parseSseChunks } from './utils/streamTraceHelpers';
 
 export default function App() {
   const [store, setStore] = useState<AppStore | null>(null);
@@ -170,6 +172,95 @@ export default function App() {
     await postAndUpdateJson(url, body);
   };
 
+  const executeCommandStream = async (
+    command: string,
+    callbacks?: {
+      onStep?: (step: AgentTraceStep) => void;
+      onPreview?: (replyPreview: string, elapsedMs: number) => void;
+    }
+  ): Promise<AgentCommandLog | undefined> => {
+    const res = await fetch('/api/agent/command/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ command, language }),
+    });
+
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('text/event-stream') || !res.body) {
+      const data = (await res.json()) as Record<string, unknown>;
+      if (data.store) {
+        setStore(data.store as AppStore);
+      }
+      if (!res.ok) {
+        throw new Error(
+          typeof data.error === 'string' ? data.error : 'Command execution failed'
+        );
+      }
+      return data.log as AgentCommandLog | undefined;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let completedLog: AgentCommandLog | undefined;
+    let streamError: string | null = null;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parsed = parseSseChunks(buffer);
+      buffer = parsed.rest;
+
+      for (const evt of parsed.events) {
+        if (evt.event === 'step' && evt.data && typeof evt.data === 'object') {
+          callbacks?.onStep?.(evt.data as AgentTraceStep);
+        } else if (
+          evt.event === 'preview' &&
+          evt.data &&
+          typeof evt.data === 'object'
+        ) {
+          const p = evt.data as { replyPreview?: string; elapsedMs?: number };
+          if (typeof p.replyPreview === 'string') {
+            callbacks?.onPreview?.(p.replyPreview, p.elapsedMs ?? 0);
+          }
+        } else if (
+          evt.event === 'complete' &&
+          evt.data &&
+          typeof evt.data === 'object'
+        ) {
+          const payload = evt.data as {
+            store?: AppStore;
+            log?: AgentCommandLog;
+          };
+          if (payload.store) {
+            setStore(payload.store);
+          }
+          completedLog = payload.log;
+        } else if (
+          evt.event === 'error' &&
+          evt.data &&
+          typeof evt.data === 'object'
+        ) {
+          const errPayload = evt.data as {
+            error?: string;
+            status?: number;
+            store?: AppStore;
+          };
+          if (errPayload.store) {
+            setStore(errPayload.store);
+          }
+          streamError = errPayload.error || 'Command execution failed';
+        }
+      }
+    }
+
+    if (streamError) {
+      throw new Error(streamError);
+    }
+    return completedLog;
+  };
+
   const activeMatch = store?.matches.find((m) => m.id === store.activeMatchId);
 
   if (loading) {
@@ -221,13 +312,7 @@ export default function App() {
             linkedApps={store.linkedApps ?? []}
             connectedRepos={store.connectedRepos ?? []}
             language={language}
-            onExecuteCommand={async (command) => {
-              const data = await postAndUpdateJson('/api/agent/command', {
-                command,
-                language,
-              });
-              return data.log as AgentCommandLog | undefined;
-            }}
+            onExecuteCommand={executeCommandStream}
             onInstallOrToggleUpgrade={(action, upgradeId) =>
               postAndUpdate('/api/agent/upgrade', { action, upgradeId })
             }

@@ -3,9 +3,11 @@ import {
   ArrowUpRight,
   BarChart2,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Link2,
+  Loader2,
   Mic,
   Power,
   RotateCcw,
@@ -22,6 +24,7 @@ import {
 import type {
   AgentCommandLog,
   AgentState,
+  AgentTraceStep,
   ConnectedRepo,
   FocusStrictness,
   LanguageMode,
@@ -32,6 +35,11 @@ import type {
 import { calcCurrentRunRate, formatOvers } from '../utils/cricketEngine';
 import { UI_COPY } from '../utils/i18n';
 import { getActiveGoal } from '../utils/memoryEngine';
+import {
+  formatElapsedTime,
+  getHeadlineTraceStep,
+  upsertTraceStep,
+} from '../utils/streamTraceHelpers';
 import {
   formatRecordingDuration,
   normalizeTextForSpeech,
@@ -49,7 +57,13 @@ interface AgentHubViewProps {
   linkedApps: LinkedApp[];
   connectedRepos: ConnectedRepo[];
   language: LanguageMode;
-  onExecuteCommand: (command: string) => Promise<AgentCommandLog | undefined>;
+  onExecuteCommand: (
+    command: string,
+    callbacks?: {
+      onStep?: (step: AgentTraceStep) => void;
+      onPreview?: (replyPreview: string, elapsedMs: number) => void;
+    }
+  ) => Promise<AgentCommandLog | undefined>;
   onInstallOrToggleUpgrade: (
     action: 'install' | 'toggle',
     upgradeId: string
@@ -143,6 +157,13 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
   const [commandInput, setCommandInput] = useState('');
   const [isRunningCommand, setIsRunningCommand] = useState(false);
   const [commandError, setCommandError] = useState<string | null>(null);
+  const [liveTraceSteps, setLiveTraceSteps] = useState<AgentTraceStep[]>([]);
+  const [liveReplyPreview, setLiveReplyPreview] = useState('');
+  const [liveElapsedMs, setLiveElapsedMs] = useState(0);
+  const [isLiveTraceExpanded, setIsLiveTraceExpanded] = useState(false);
+  const [expandedLogTraceIds, setExpandedLogTraceIds] = useState<
+    Record<string, boolean>
+  >({});
   const [showAllLogs, setShowAllLogs] = useState(!(uiCfg?.compactHistory ?? false));
   const [showAdvancedPanels, setShowAdvancedPanels] = useState(
     uiCfg?.showAdvancedPanelsByDefault ?? true
@@ -167,11 +188,21 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
   const recordingTimerRef = useRef<number | null>(null);
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeAudioUrlRef = useRef<string | null>(null);
+  const commandStartMsRef = useRef<number>(0);
 
   useEffect(() => {
     setShowAdvancedPanels(uiCfg?.showAdvancedPanelsByDefault ?? true);
     setShowAllLogs(!(uiCfg?.compactHistory ?? false));
   }, [uiCfg?.updatedAt, uiCfg?.showAdvancedPanelsByDefault, uiCfg?.compactHistory]);
+
+  useEffect(() => {
+    if (!isRunningCommand) return;
+    commandStartMsRef.current = Date.now();
+    const timer = window.setInterval(() => {
+      setLiveElapsedMs(Date.now() - commandStartMsRef.current);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [isRunningCommand]);
 
   useEffect(() => {
     return () => {
@@ -389,8 +420,28 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
     setIsRunningCommand(true);
     setCommandError(null);
     setVoiceError(null);
+    setLiveTraceSteps([
+      {
+        id: 'step_init',
+        phase: 'memory_context',
+        status: 'active',
+        labelEn: 'Understanding prompt & gathering context',
+        labelUr: 'پرومٹ سمجھی جا رہی ہے اور معلومات اکٹھی ہو رہی ہیں',
+        elapsedMs: 0,
+      },
+    ]);
+    setLiveReplyPreview('');
+    setLiveElapsedMs(0);
+
     try {
-      const createdLog = await onExecuteCommand(trimmed);
+      const createdLog = await onExecuteCommand(trimmed, {
+        onStep: (step) => {
+          setLiveTraceSteps((prev) => upsertTraceStep(prev, step));
+        },
+        onPreview: (replyPreview) => {
+          setLiveReplyPreview(replyPreview);
+        },
+      });
       setCommandInput('');
       if (voiceReplyEnabled && createdLog?.reply) {
         void speakReply(createdLog.id, createdLog.reply, createdLog.language);
@@ -975,10 +1026,128 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
               </div>
             )}
 
+            {/* Google Gemini-Style Compact Live Processing Shortcut & Streaming Preview */}
+            {isRunningCommand && (
+              <div
+                id="agent-live-processing-bar"
+                role="status"
+                aria-live="polite"
+                className={`mt-3 rounded-xl border transition-all ${
+                  isDarkConsole
+                    ? 'border-emerald-500/40 bg-slate-900/90 text-slate-100'
+                    : 'border-emerald-200 bg-emerald-50/70 text-slate-900'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Loader2
+                      className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-600"
+                      aria-hidden="true"
+                    />
+                    <span
+                      className="truncate text-xs font-medium"
+                      dir="auto"
+                    >
+                      {getHeadlineTraceStep(liveTraceSteps, language)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        isDarkConsole ? 'text-emerald-300' : 'text-emerald-800'
+                      }`}
+                    >
+                      {formatElapsedTime(liveElapsedMs)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-expanded={isLiveTraceExpanded}
+                      onClick={() => setIsLiveTraceExpanded((v) => !v)}
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                        isDarkConsole
+                          ? 'border-slate-700 bg-slate-800 text-slate-200 hover:border-emerald-500'
+                          : 'border-emerald-200 bg-white text-emerald-900 hover:bg-emerald-50'
+                      }`}
+                    >
+                      <span>{language === 'ur' ? 'تفصیل' : 'Steps'}</span>
+                      {isLiveTraceExpanded ? (
+                        <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {isLiveTraceExpanded && liveTraceSteps.length > 0 && (
+                  <div
+                    className={`border-t px-3.5 py-2 space-y-1.5 text-xs ${
+                      isDarkConsole
+                        ? 'border-slate-800 bg-slate-950/60'
+                        : 'border-emerald-200/70 bg-white/80'
+                    }`}
+                  >
+                    {liveTraceSteps.map((step) => (
+                      <div
+                        key={step.id}
+                        className="flex items-start justify-between gap-2"
+                      >
+                        <div className="flex items-start gap-2 min-w-0">
+                          {step.status === 'done' ? (
+                            <CheckCircle2
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Loader2
+                              className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin text-emerald-600"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <div className="min-w-0" dir="auto">
+                            <span className="font-semibold">
+                              {language === 'ur' ? step.labelUr : step.labelEn}
+                            </span>
+                            {(language === 'ur' ? step.detailUr : step.detailEn) && (
+                              <span
+                                className={`ml-1.5 text-[11px] ${
+                                  isDarkConsole ? 'text-slate-400' : 'text-slate-600'
+                                }`}
+                              >
+                                — {language === 'ur' ? step.detailUr : step.detailEn}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
+                          {formatElapsedTime(step.elapsedMs)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {liveReplyPreview && (
+                  <div
+                    className={`border-t px-3.5 py-2.5 text-sm leading-relaxed ${
+                      isDarkConsole
+                        ? 'border-slate-800 bg-slate-950/80 text-emerald-100'
+                        : 'border-emerald-200/70 bg-white text-slate-800'
+                    }`}
+                    dir="auto"
+                  >
+                    {liveReplyPreview}
+                    <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse bg-emerald-600 align-middle" />
+                  </div>
+                )}
+              </div>
+            )}
+
             {(commandError || voiceError) && (
               <div
                 role="alert"
-                className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800"
+                dir="auto"
+                className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800 break-words"
               >
                 {voiceError || commandError}
               </div>
@@ -1131,6 +1300,72 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
                             <span>{act}</span>
                           </span>
                         ))}
+                      </div>
+                    )}
+                    {log.traceSteps && log.traceSteps.length > 0 && (
+                      <div className="mt-2">
+                        <button
+                          type="button"
+                          aria-expanded={Boolean(expandedLogTraceIds[log.id])}
+                          onClick={() =>
+                            setExpandedLogTraceIds((prev) => ({
+                              ...prev,
+                              [log.id]: !prev[log.id],
+                            }))
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                            isDarkConsole
+                              ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-emerald-500'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-600 hover:text-emerald-800'
+                          }`}
+                        >
+                          <Zap className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                          <span>
+                            {language === 'ur'
+                              ? `${log.durationMs !== undefined ? `${formatElapsedTime(log.durationMs)} · ` : ''}${log.traceSteps.length} مراحل (اکٹھی کی گئی معلومات)`
+                              : `${log.durationMs !== undefined ? `${formatElapsedTime(log.durationMs)} · ` : ''}${log.traceSteps.length} gathered steps`}
+                          </span>
+                          {expandedLogTraceIds[log.id] ? (
+                            <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                          )}
+                        </button>
+
+                        {expandedLogTraceIds[log.id] && (
+                          <div
+                            className={`mt-1.5 rounded-lg border px-3 py-2 space-y-1 text-[11px] ${
+                              isDarkConsole
+                                ? 'border-slate-800 bg-slate-900/70 text-slate-300'
+                                : 'border-slate-200 bg-slate-50 text-slate-700'
+                            }`}
+                          >
+                            {log.traceSteps.map((st) => (
+                              <div
+                                key={st.id}
+                                className="flex items-start justify-between gap-2"
+                              >
+                                <div className="flex items-start gap-1.5 min-w-0" dir="auto">
+                                  <CheckCircle2
+                                    className="mt-0.5 h-3 w-3 shrink-0 text-emerald-600"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    <strong>
+                                      {language === 'ur' ? st.labelUr : st.labelEn}
+                                    </strong>
+                                    {(language === 'ur' ? st.detailUr : st.detailEn)
+                                      ? ` — ${language === 'ur' ? st.detailUr : st.detailEn}`
+                                      : ''}
+                                  </span>
+                                </div>
+                                <span className="font-mono text-[10px] text-slate-400 tabular-nums shrink-0">
+                                  {formatElapsedTime(st.elapsedMs)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

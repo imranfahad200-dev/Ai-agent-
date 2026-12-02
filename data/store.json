@@ -874,6 +874,317 @@
     ],
     "commandLogs": [
       {
+        "id": "log_1796217874487",
+        "command": "Give a concise 1-sentence tactical bowling plan for overs 15 to 20.",
+        "language": "en",
+        "reply": "Karachi Strikers should prioritize wide yorkers and slower-ball bouncers to disrupt the batters' timing, while utilizing their best death-over specialist to deny boundary access in the final six overs.",
+        "executedActions": [
+          "Analyzed command & responded"
+        ],
+        "timestamp": "2026-12-02T13:24:34.487Z",
+        "status": "success",
+        "durationMs": 1547,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "18 turns · 1 rules",
+            "detailUr": "18 ٹرنز · 1 اصول",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_ai",
+            "phase": "ai_reasoning",
+            "status": "done",
+            "labelEn": "Generated response plan",
+            "labelUr": "جواب اور منصوبہ تیار ہوگیا",
+            "detailEn": "0 actions",
+            "detailUr": "0 ایکشنز",
+            "elapsedMs": 1547
+          }
+        ]
+      },
+      {
+        "id": "log_1796217834548",
+        "command": "Give a 1-sentence match tip",
+        "language": "en",
+        "reply": "With a solid foundation at 129/1, the Falcons should now aim to unleash their power hitters to capitalize on the remaining 36 balls and push the total beyond 180.",
+        "executedActions": [
+          "Analyzed command & responded"
+        ],
+        "timestamp": "2026-12-02T13:23:54.548Z",
+        "status": "success",
+        "durationMs": 6573,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "17 turns · 1 rules",
+            "detailUr": "17 ٹرنز · 1 اصول",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 1
+          },
+          {
+            "id": "step_ai",
+            "phase": "ai_reasoning",
+            "status": "done",
+            "labelEn": "Generated response plan",
+            "labelUr": "جواب اور منصوبہ تیار ہوگیا",
+            "detailEn": "0 actions",
+            "detailUr": "0 ایکشنز",
+            "elapsedMs": 6572
+          }
+        ]
+      },
+      {
+        "id": "log_1796217827962",
+        "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+        "language": "ur",
+        "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+        "executedActions": [
+          "Audited Agent Self-Needs (Readiness 61%)",
+          "Identified 3 pending improvements"
+        ],
+        "timestamp": "2026-12-02T13:23:47.962Z",
+        "status": "success",
+        "durationMs": 4,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "16 turns · 1 rules",
+            "detailUr": "16 ٹرنز · 1 اصول",
+            "elapsedMs": 1
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 2
+          },
+          {
+            "id": "step_external",
+            "phase": "external_sources",
+            "status": "done",
+            "labelEn": "Checked linked apps, repos & needs",
+            "labelUr": "منسلک ایپس، ریپوز اور ضروریات چیک ہوئیں",
+            "detailEn": "0 apps · 0 repos",
+            "detailUr": "0 ایپس · 0 ریپوز",
+            "elapsedMs": 3
+          }
+        ]
+      },
+      {
+        "id": "log_1796217819605",
+        "command": "Give a 1-sentence match tip",
+        "language": "en",
+        "reply": "With nine wickets in hand and 6 overs remaining, the Lahore Falcons should capitalize on this set platform by accelerating the run rate to target a final score of 185+.",
+        "executedActions": [
+          "Analyzed command & responded"
+        ],
+        "timestamp": "2026-12-02T13:23:39.605Z",
+        "status": "success",
+        "durationMs": 5318,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "15 turns · 1 rules",
+            "detailUr": "15 ٹرنز · 1 اصول",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_ai",
+            "phase": "ai_reasoning",
+            "status": "done",
+            "labelEn": "Generated response plan",
+            "labelUr": "جواب اور منصوبہ تیار ہوگیا",
+            "detailEn": "0 actions",
+            "detailUr": "0 ایکشنز",
+            "elapsedMs": 5318
+          }
+        ]
+      },
+      {
+        "id": "log_1796217814232",
+        "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+        "language": "ur",
+        "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+        "executedActions": [
+          "Audited Agent Self-Needs (Readiness 61%)",
+          "Identified 3 pending improvements"
+        ],
+        "timestamp": "2026-12-02T13:23:34.232Z",
+        "status": "success",
+        "durationMs": 1,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "14 turns · 1 rules",
+            "detailUr": "14 ٹرنز · 1 اصول",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 1
+          },
+          {
+            "id": "step_external",
+            "phase": "external_sources",
+            "status": "done",
+            "labelEn": "Checked linked apps, repos & needs",
+            "labelUr": "منسلک ایپس، ریپوز اور ضروریات چیک ہوئیں",
+            "detailEn": "0 apps · 0 repos",
+            "detailUr": "0 ایپس · 0 ریپوز",
+            "elapsedMs": 1
+          }
+        ]
+      },
+      {
+        "id": "log_1796217807541",
+        "command": "Give a 1-sentence match tip",
+        "language": "en",
+        "reply": "Lahore Falcons are cruising, so they should target 170+ by accelerating against the spinners in the middle overs while keeping wickets in hand for the death surge.",
+        "executedActions": [
+          "Analyzed command & responded"
+        ],
+        "timestamp": "2026-12-02T13:23:27.541Z",
+        "status": "success",
+        "durationMs": 4685,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "13 turns · 1 rules",
+            "detailUr": "13 ٹرنز · 1 اصول",
+            "elapsedMs": 0
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 1
+          },
+          {
+            "id": "step_ai",
+            "phase": "ai_reasoning",
+            "status": "done",
+            "labelEn": "Generated response plan",
+            "labelUr": "جواب اور منصوبہ تیار ہوگیا",
+            "detailEn": "0 actions",
+            "detailUr": "0 ایکشنز",
+            "elapsedMs": 4685
+          }
+        ]
+      },
+      {
+        "id": "log_1796217802815",
+        "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+        "language": "ur",
+        "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+        "executedActions": [
+          "Audited Agent Self-Needs (Readiness 61%)",
+          "Identified 3 pending improvements"
+        ],
+        "timestamp": "2026-12-02T13:23:22.815Z",
+        "status": "success",
+        "durationMs": 4,
+        "traceSteps": [
+          {
+            "id": "step_memory",
+            "phase": "memory_context",
+            "status": "done",
+            "labelEn": "Memory & focus loaded",
+            "labelUr": "میموری اور فوکس تیار",
+            "detailEn": "12 turns · 1 rules",
+            "detailUr": "12 ٹرنز · 1 اصول",
+            "elapsedMs": 1
+          },
+          {
+            "id": "step_match",
+            "phase": "match_telemetry",
+            "status": "done",
+            "labelEn": "Gathered live match & skills",
+            "labelUr": "لائیو میچ اور سکلز اکٹھے کر لیے گئے",
+            "detailEn": "Lahore Falcons 129/1 (14.0 ov) · 19 modules",
+            "detailUr": "Lahore Falcons 129/1 (14.0 ov) · 19 ماڈیولز",
+            "elapsedMs": 2
+          },
+          {
+            "id": "step_external",
+            "phase": "external_sources",
+            "status": "done",
+            "labelEn": "Checked linked apps, repos & needs",
+            "labelUr": "منسلک ایپس، ریپوز اور ضروریات چیک ہوئیں",
+            "detailEn": "0 apps · 0 repos",
+            "detailUr": "0 ایپس · 0 ریپوز",
+            "elapsedMs": 3
+          }
+        ]
+      },
+      {
         "id": "log_1796215501088",
         "command": "Connect repository: AuditSampleRepo",
         "language": "en",
@@ -1488,6 +1799,79 @@
             "Identified 4 pending improvements"
           ],
           "timestamp": "2026-12-02T12:39:00.221Z"
+        },
+        {
+          "id": "log_1796217802815",
+          "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+          "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+          "language": "ur",
+          "actions": [
+            "Audited Agent Self-Needs (Readiness 61%)",
+            "Identified 3 pending improvements"
+          ],
+          "timestamp": "2026-12-02T13:23:22.815Z"
+        },
+        {
+          "id": "log_1796217807541",
+          "command": "Give a 1-sentence match tip",
+          "reply": "Lahore Falcons are cruising, so they should target 170+ by accelerating against the spinners in the middle overs while keeping wickets in hand for the death surge.",
+          "language": "en",
+          "actions": [
+            "Analyzed command & responded"
+          ],
+          "timestamp": "2026-12-02T13:23:27.541Z"
+        },
+        {
+          "id": "log_1796217814232",
+          "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+          "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+          "language": "ur",
+          "actions": [
+            "Audited Agent Self-Needs (Readiness 61%)",
+            "Identified 3 pending improvements"
+          ],
+          "timestamp": "2026-12-02T13:23:34.232Z"
+        },
+        {
+          "id": "log_1796217819605",
+          "command": "Give a 1-sentence match tip",
+          "reply": "With nine wickets in hand and 6 overs remaining, the Lahore Falcons should capitalize on this set platform by accelerating the run rate to target a final score of 185+.",
+          "language": "en",
+          "actions": [
+            "Analyzed command & responded"
+          ],
+          "timestamp": "2026-12-02T13:23:39.605Z"
+        },
+        {
+          "id": "log_1796217827962",
+          "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+          "reply": "ایجنٹ کی موجودہ تیاری 61% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 3 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+          "language": "ur",
+          "actions": [
+            "Audited Agent Self-Needs (Readiness 61%)",
+            "Identified 3 pending improvements"
+          ],
+          "timestamp": "2026-12-02T13:23:47.962Z"
+        },
+        {
+          "id": "log_1796217834548",
+          "command": "Give a 1-sentence match tip",
+          "reply": "With a solid foundation at 129/1, the Falcons should now aim to unleash their power hitters to capitalize on the remaining 36 balls and push the total beyond 180.",
+          "language": "en",
+          "actions": [
+            "Analyzed command & responded"
+          ],
+          "timestamp": "2026-12-02T13:23:54.548Z"
+        },
+        {
+          "id": "log_1796217874487",
+          "command": "Give a concise 1-sentence tactical bowling plan for overs 15 to 20.",
+          "reply": "Karachi Strikers should prioritize wide yorkers and slower-ball bouncers to disrupt the batters' timing, while utilizing their best death-over specialist to deny boundary access in the final six overs.",
+          "language": "en",
+          "actions": [
+            "Analyzed command & responded"
+          ],
+          "timestamp": "2026-12-02T13:24:34.487Z"
         }
       ],
       "rollingSummary": "",
@@ -1495,7 +1879,7 @@
     },
     "selfNeedsState": {
       "readinessScore": 61,
-      "lastAnalyzedAt": "2026-12-02T12:45:01.699Z",
+      "lastAnalyzedAt": "2026-12-02T13:24:32.940Z",
       "browserEnabled": true,
       "needs": [
         {

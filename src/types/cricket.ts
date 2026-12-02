@@ -225,6 +225,23 @@ export interface AgentUpgrade {
   evolution?: FullStackEvolutionMeta;
 }
 
+export interface AgentTraceStep {
+  id: string;
+  phase:
+    | 'memory_context'
+    | 'match_telemetry'
+    | 'external_sources'
+    | 'ai_reasoning'
+    | 'action_execution'
+    | 'finalizing';
+  status: 'active' | 'done' | 'error';
+  labelEn: string;
+  labelUr: string;
+  detailEn?: string;
+  detailUr?: string;
+  elapsedMs: number;
+}
+
 export interface AgentCommandLog {
   id: string;
   command: string;
@@ -233,6 +250,8 @@ export interface AgentCommandLog {
   executedActions: string[];
   timestamp: string;
   status: 'success' | 'error';
+  durationMs?: number;
+  traceSteps?: AgentTraceStep[];
 }
 
 export interface BroadcastConfig {
