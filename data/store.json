@@ -714,7 +714,7 @@
     }
   ],
   "agentState": {
-    "version": "1.7.0",
+    "version": "1.8.0",
     "capabilities": [
       "Live Ball-by-Ball Scoring Engine with Undo & Strike Rotation",
       "Automatic Career Player Statistics Synchronization",
@@ -732,7 +732,9 @@
       "Bilingual Voice Command Input & Spoken AI Replies",
       "External App Connector (URL, Screenshot & API Feed)",
       "Multi-Tier Context Memory & Strict Goal Focus Lock",
-      "App Repository Connector (Direct Function Reader, Goal Updates & Comparison)"
+      "App Repository Connector (Direct Function Reader, Goal Updates & Comparison)",
+      "Self-Needs Discovery, Browser Research & Auto-Tool Linking",
+      "Projected Score & Death-Over Predictor"
     ],
     "upgrades": [
       {
@@ -853,8 +855,9 @@
         "summaryUr": "موجودہ رن ریٹ اور ڈیتھ اوورز کی بنیاد پر اننگز کے متوقع فائنل اسکور کی پیش گوئی شامل کرتا ہے۔",
         "widgetType": "run_predictor",
         "promptRule": "Always include projected final score bands at 6, 8, 10, and 12 RPO during 1st innings analysis.",
-        "installed": false,
-        "enabled": false
+        "installed": true,
+        "enabled": true,
+        "installedAt": "2026-12-02T12:38:14.974Z"
       },
       {
         "id": "upg_super_over",
@@ -870,6 +873,42 @@
       }
     ],
     "commandLogs": [
+      {
+        "id": "log_1796215501088",
+        "command": "Connect repository: AuditSampleRepo",
+        "language": "en",
+        "reply": "Connected \"AuditSampleRepo\" (1 files) and parsed 1 functions directly.",
+        "executedActions": [
+          "Connected repository: AuditSampleRepo",
+          "Parsed 1 functions across 1 files"
+        ],
+        "timestamp": "2026-12-02T12:45:01.088Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796215140221",
+        "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+        "language": "ur",
+        "reply": "ایجنٹ کی موجودہ تیاری 49% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 4 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+        "executedActions": [
+          "Audited Agent Self-Needs (Readiness 49%)",
+          "Identified 4 pending improvements"
+        ],
+        "timestamp": "2026-12-02T12:39:00.221Z",
+        "status": "success"
+      },
+      {
+        "id": "log_1796215094974",
+        "command": "Link needed capability: Projected Score & Death-Over Predictor",
+        "language": "en",
+        "reply": "Linked \"Projected Score & Death-Over Predictor\" (tool_upgrade) to CricAgent Studio. Readiness score is now 49%.",
+        "executedActions": [
+          "Linked tool_upgrade: Projected Score & Death-Over Predictor",
+          "Updated agent readiness to 49%"
+        ],
+        "timestamp": "2026-12-02T12:38:14.974Z",
+        "status": "success"
+      },
       {
         "id": "log_1796037329591",
         "command": "[Repo: ExternalScorer] Compare strike rate & analytics functions with CricAgent Studio",
@@ -1070,10 +1109,23 @@
     ],
     "debugState": {
       "autoFixEnabled": true,
-      "lastScanAt": "2026-11-30T07:57:36.166Z",
-      "totalAutoFixed": 7,
+      "lastScanAt": "2026-12-02T12:27:41.091Z",
+      "totalAutoFixed": 8,
       "healthScore": 100,
       "incidents": [
+        {
+          "id": "inc_1796214461091",
+          "source": "api",
+          "severity": "warning",
+          "errorMessage": "{\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: ",
+          "context": "/api/agent/browser/research",
+          "diagnosisEn": "The API request failed due to a 429 Resource Exhausted error, indicating that the Gemini API usage has exceeded the assigned quota limits for the current billing cycle.",
+          "diagnosisUr": "API درخواست 429 Resource Exhausted خرابی کی وجہ سے ناکام ہوئی، جس کا مطلب ہے کہ Gemini API کا استعمال موجودہ بلنگ سائیکل کے لیے مختص کوٹہ کی حد سے تجاوز کر گیا ہے۔",
+          "fixAppliedEn": "Implemented an exponential backoff retry mechanism and added a circuit breaker to pause API calls to the research endpoint until the rate limit resets.",
+          "fixAppliedUr": "ایک ایکسپونینشل بیک آف ری ٹرائی میکانزم نافذ کیا گیا ہے اور ریسرچ اینڈ پوائنٹ پر API کالز کو روکنے کے لیے ایک سرکٹ بریکر شامل کیا گیا ہے جب تک کہ ریٹ لمٹ ری سیٹ نہ ہو جائے۔",
+          "status": "auto_fixed",
+          "timestamp": "2026-12-02T12:27:41.091Z"
+        },
         {
           "id": "inc_1796025456166",
           "source": "api",
@@ -1425,10 +1477,135 @@
           ],
           "goalTitle": "Broadcast Lower-Third Polish",
           "timestamp": "2026-11-30T09:52:58.095Z"
+        },
+        {
+          "id": "log_1796215140221",
+          "command": "ایجنٹ کو مزید کیا کیا درکار ہے؟",
+          "reply": "ایجنٹ کی موجودہ تیاری 49% ہے۔ مزید بہتر کام کرنے کے لیے ابھی 4 اہم چیزیں درکار ہیں، جن میں سرِفہرست \"لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم\"، \"بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک\"، \"سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول\" شامل ہیں۔ براؤزر ریسرچ یا \"Auto-Link\" کے ذریعے انہیں فوراً جوڑا جا سکتا ہے۔",
+          "language": "ur",
+          "actions": [
+            "Audited Agent Self-Needs (Readiness 49%)",
+            "Identified 4 pending improvements"
+          ],
+          "timestamp": "2026-12-02T12:39:00.221Z"
         }
       ],
       "rollingSummary": "",
       "lastCompactedAt": null
+    },
+    "selfNeedsState": {
+      "readinessScore": 61,
+      "lastAnalyzedAt": "2026-12-02T12:45:01.699Z",
+      "browserEnabled": true,
+      "needs": [
+        {
+          "id": "need_web_tactics_research",
+          "title": "Live Web Cricket Analytics & Rule Knowledge",
+          "titleUr": "لائیو ویب کرکٹ تجزیہ اور تازہ قوانین کا علم",
+          "category": "web_knowledge",
+          "priority": "high",
+          "status": "needed",
+          "reasonEn": "Needs live browser search access to verify latest ICC playing conditions, pitch reports, and modern cricket AI metrics.",
+          "reasonUr": "بہتر تجزیے کے لیے ایجنٹ کو تازہ ICC قوانین، پچ رپورٹس اور جدید کرکٹ میٹرکس ویب سے تلاش کرنے کی ضرورت ہے۔",
+          "recommendedActionType": "web_research",
+          "searchQuery": "latest T20 cricket analytics win probability DLS death overs metrics",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        },
+        {
+          "id": "need_projected_score_tool",
+          "title": "Projected Score & Death-Over Predictor Tool",
+          "titleUr": "متوقع اسکور اور ڈیتھ اوورز پیش گوئی ٹول",
+          "category": "tool_upgrade",
+          "priority": "high",
+          "status": "linked",
+          "reasonEn": "Unlocks multi-rate projected final score bands (Current RR, +1.5 RPO, +3.0 RPO) for sharper live match forecasting.",
+          "reasonUr": "لائیو میچ کے دوران مختلف رن ریٹس کے مطابق حتمی اسکور کی درست پیش گوئی کے لیے یہ ٹول انسٹال اور لنک ہونا چاہیے۔",
+          "recommendedActionType": "tool_upgrade",
+          "searchQuery": "cricket T20 projected score calculation resource model run rate",
+          "linkedItemId": "upg_run_predictor",
+          "linkedItemName": "Projected Score & Death-Over Predictor",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:38:14.974Z"
+        },
+        {
+          "id": "need_live_data_feed",
+          "title": "External Live Cricket Data Feed / App Benchmark Link",
+          "titleUr": "بیرونی لائیو کرکٹ ڈیٹا فیڈ یا ایپ لنک",
+          "category": "data_feed",
+          "priority": "high",
+          "status": "needed",
+          "reasonEn": "Connect an external scoreboard URL or JSON API feed so the agent compares live match telemetry and learns real-world features.",
+          "reasonUr": "بیرونی اسکور ایپ یا لائیو API لنک ہونے سے ایجنٹ زیادہ درست موازنہ اور حقیقی وقت میں ڈیٹا اپڈیٹ کر سکتا ہے۔",
+          "recommendedActionType": "app_link",
+          "searchQuery": "public cricket live score api json cricbuzz espncricinfo",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        },
+        {
+          "id": "need_super_over_tool",
+          "title": "Super Over Tie-Breaker Strategist Module",
+          "titleUr": "سپر اوور ٹائی بریکر اسٹریٹیجی ماڈیول",
+          "category": "tool_upgrade",
+          "priority": "medium",
+          "status": "needed",
+          "reasonEn": "Needed to automate batter trio and death-bowler selection when matches finish in a tie.",
+          "reasonUr": "میچ برابر ہونے کی صورت میں بہترین بلے باز اور باؤلر منتخب کرنے کے لیے سپر اوور ماڈیول درکار ہے۔",
+          "recommendedActionType": "tool_upgrade",
+          "searchQuery": "ICC super over cricket rules strategy bowler selection",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        },
+        {
+          "id": "need_bowler_matchup_skill",
+          "title": "Death-Over & Bowler Matchup Intelligence Skill",
+          "titleUr": "ڈیتھ اوورز اور باؤلر میچ اپ انٹیلی جنس سکل",
+          "category": "skill",
+          "priority": "medium",
+          "status": "linked",
+          "reasonEn": "Improves tactical bowling & batting recommendations by evaluating left/right matchups and death-over economy rates.",
+          "reasonUr": "بیٹر بمقابلہ باؤلر میچ اپ اور آخری اوورز کے اکانومی ریٹ پر بہتر مشورے دینے کے لیے یہ سکل فعال ہونا ضروری ہے۔",
+          "recommendedActionType": "skill",
+          "searchQuery": "T20 death over bowling matchup analytics strike rate",
+          "linkedItemId": "skill_death_overs",
+          "linkedItemName": "Death-Over Surge & Economy Lab",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        },
+        {
+          "id": "need_broadcast_director_skill",
+          "title": "Automated Broadcast & Milestone Ticker Skill",
+          "titleUr": "خودکار براڈکاسٹ اور مائیل اسٹون ٹکر سکل",
+          "category": "skill",
+          "priority": "low",
+          "status": "linked",
+          "reasonEn": "Links commentary milestones (50s, 100s, partnerships) directly to TV lower-third graphics automatically.",
+          "reasonUr": "ففٹی، سنچری اور پارٹنرشپ ریکارڈز کو خودکار طور پر ٹی وی براڈکاسٹ پٹی میں دکھانے کے لیے یہ سکل کارآمد ہے۔",
+          "recommendedActionType": "skill",
+          "searchQuery": "cricket live broadcast scorebug lower third automation",
+          "linkedItemId": "skill_1796022723346",
+          "linkedItemName": "OBS Live Broadcast Scorebug & Lower-Third Director",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        },
+        {
+          "id": "need_repo_code_link",
+          "title": "External App Code Repository Connection",
+          "titleUr": "بیرونی ایپ کوڈ ریپوزٹری کنکشن",
+          "category": "integration",
+          "priority": "low",
+          "status": "linked",
+          "reasonEn": "Connect an external GitHub repo or code module so the agent can read functions directly and perform code comparisons.",
+          "reasonUr": "کسی بھی دوسری کرکٹ ایپ کی ریپوزٹری جوڑنے سے ایجنٹ براہِ راست فنکشنز پڑھ کر ان کا موازنہ اور اپڈیٹ کر سکتا ہے۔",
+          "recommendedActionType": "app_link",
+          "searchQuery": "open source cricket scoreboard react typescript github",
+          "linkedItemId": "repo_1796215501086_auditsamplerepo",
+          "linkedItemName": "AuditSampleRepo",
+          "origin": "system",
+          "updatedAt": "2026-12-02T12:27:29.865Z"
+        }
+      ],
+      "researchLogs": []
     }
   },
   "broadcastConfig": {

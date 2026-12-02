@@ -1,5 +1,6 @@
 import type { AppStore, BallEvent, PlayerProfile } from '../types/cricket';
 import { createDefaultMemoryState } from '../utils/memoryEngine';
+import { createDefaultSelfNeedsState } from '../utils/selfNeedsEngine';
 import { createDefaultSkills } from '../utils/skillsEngine';
 
 const seedPlayers: PlayerProfile[] = [
@@ -797,6 +798,7 @@ export function createSeedStore(): AppStore {
       },
       skills: createDefaultSkills(),
       memory: createDefaultMemoryState(),
+      selfNeedsState: createDefaultSelfNeedsState(),
     },
     broadcastConfig: {
       theme: 'emerald',

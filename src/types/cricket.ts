@@ -443,6 +443,64 @@ export interface ConnectedRepo {
   lastSyncedAt: string;
 }
 
+export type AgentNeedCategory =
+  | 'skill'
+  | 'tool_upgrade'
+  | 'web_knowledge'
+  | 'data_feed'
+  | 'integration';
+
+export type AgentNeedPriority = 'high' | 'medium' | 'low';
+
+export type AgentNeedStatus = 'needed' | 'researching' | 'linked' | 'dismissed';
+
+export interface BrowserResearchSource {
+  title: string;
+  url: string;
+}
+
+export interface AgentSelfNeed {
+  id: string;
+  title: string;
+  titleUr: string;
+  category: AgentNeedCategory;
+  priority: AgentNeedPriority;
+  status: AgentNeedStatus;
+  reasonEn: string;
+  reasonUr: string;
+  recommendedActionType: 'skill' | 'tool_upgrade' | 'web_research' | 'app_link';
+  searchQuery: string;
+  linkedItemId?: string;
+  linkedItemName?: string;
+  researchSummaryEn?: string;
+  researchSummaryUr?: string;
+  sourceUrls?: BrowserResearchSource[];
+  origin?: 'system' | 'ai';
+  updatedAt: string;
+}
+
+export interface BrowserResearchLog {
+  id: string;
+  query: string;
+  targetUrl?: string;
+  needId?: string;
+  summaryEn: string;
+  summaryUr: string;
+  keyFindings: string[];
+  recommendedSkillsOrTools: string[];
+  sources: BrowserResearchSource[];
+  linkedResultLabel?: string;
+  researchedAt: string;
+}
+
+export interface AgentSelfNeedsState {
+  readinessScore: number;
+  lastAnalyzedAt: string | null;
+  browserEnabled: boolean;
+  needs: AgentSelfNeed[];
+  researchLogs: BrowserResearchLog[];
+}
+
 export interface AgentState {
   version: string;
   capabilities: string[];
@@ -452,6 +510,7 @@ export interface AgentState {
   skills?: AgentSkill[];
   uiConfig?: UiEvolutionConfig;
   memory?: AgentMemoryState;
+  selfNeedsState?: AgentSelfNeedsState;
 }
 
 export interface AppStore {

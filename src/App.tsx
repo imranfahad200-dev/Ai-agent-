@@ -150,7 +150,12 @@ export default function App() {
     if (!res.ok) {
       const errMsg =
         typeof data.error === 'string' ? data.error : 'Request failed';
-      if (autoFixEnabled && !url.startsWith('/api/agent/debug')) {
+      const shouldSkipAutoFix =
+        url.startsWith('/api/agent/debug') ||
+        res.status === 400 ||
+        res.status === 403 ||
+        res.status === 429;
+      if (autoFixEnabled && !shouldSkipAutoFix) {
         void triggerRuntimeAutoFix(errMsg, 'api', url);
       }
       throw new Error(errMsg);
@@ -266,6 +271,18 @@ export default function App() {
             }
             onUpdateMemorySettings={(payload) =>
               postAndUpdate('/api/agent/memory/settings', payload)
+            }
+            onScanSelfNeeds={(deepAiAudit) =>
+              postAndUpdate('/api/agent/needs/scan', { deepAiAudit })
+            }
+            onBrowserResearch={(payload) =>
+              postAndUpdate('/api/agent/browser/research', payload)
+            }
+            onLinkSelfNeed={(payload) =>
+              postAndUpdate('/api/agent/needs/link', payload)
+            }
+            onDismissSelfNeed={(needId, status) =>
+              postAndUpdate('/api/agent/needs/dismiss', { needId, status })
             }
             onNavigateTab={(tab) => setActiveTab(tab)}
           />

@@ -71,15 +71,27 @@ import {
   sanitizeRepoRelativePath,
   scoreRepoFilePriority,
 } from './src/utils/repoEngine';
+import {
+  analyzeAgentSelfNeeds,
+  detectBrowserResearchIntent,
+  extractSafeWebSourcesFromChunks,
+  formatSelfNeedsSummary,
+  isSelfNeedsQuery,
+  normalizeSelfNeedsState,
+  parseGroundedResearchText,
+} from './src/utils/selfNeedsEngine';
 
 const execFileAsync = promisify(execFile);
 import type {
   AgentCommandLog,
+  AgentSelfNeed,
   AgentSkill,
   AgentUpgrade,
   AppStore,
   BenchmarkApp,
   BroadcastConfig,
+  BrowserResearchLog,
+  BrowserResearchSource,
   ConnectedRepo,
   ConsoleEaseMode,
   ConsoleThemeStyle,
@@ -140,6 +152,15 @@ function normalizeStore(store: AppStore): AppStore {
   if (!store.agentState.capabilities.includes(repoCap)) {
     store.agentState.capabilities.push(repoCap);
   }
+  const needsBrowserCap =
+    'Self-Needs Discovery, Browser Research & Auto-Tool Linking';
+  if (!store.agentState.capabilities.includes(needsBrowserCap)) {
+    store.agentState.capabilities.push(needsBrowserCap);
+  }
+  store.agentState.selfNeedsState = normalizeSelfNeedsState(
+    store.agentState.selfNeedsState,
+    store
+  );
   return store;
 }
 
@@ -244,6 +265,44 @@ async function generateJsonWithFallback<T>(
     }
   }
   throw lastError;
+}
+
+function formatGeminiRouteError(
+  err: unknown,
+  fallbackMsg: string
+): { status: number; message: string } {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  const trimmed = raw.trim();
+
+  if (
+    /required|valid|allowed|blocked|private|loopback|local|internal|cannot be linked|only http|public ip|embedded credentials/i.test(
+      trimmed
+    ) ||
+    trimmed.includes('GEMINI_API_KEY is not configured')
+  ) {
+    return { status: 400, message: trimmed || fallbackMsg };
+  }
+
+  if (/429|RESOURCE_EXHAUSTED|quota|rate limit/i.test(trimmed)) {
+    return {
+      status: 429,
+      message:
+        'Live AI / Browser quota is currently reached (429). Please retry shortly or check GEMINI_API_KEY in Settings > Secrets. Built-in tool upgrades can still be linked right away.',
+    };
+  }
+
+  if (/403|PERMISSION_DENIED|API_KEY_INVALID|API key not valid/i.test(trimmed)) {
+    return {
+      status: 403,
+      message:
+        'Gemini API access denied (403). Please verify GEMINI_API_KEY in Settings > Secrets.',
+    };
+  }
+
+  return {
+    status: 502,
+    message: (trimmed || fallbackMsg).slice(0, 260),
+  };
 }
 
 const SERVER_EXT_DIR = path.resolve(process.cwd(), 'server_extensions');
@@ -2283,6 +2342,651 @@ Return JSON with:
     res.json({ store });
   });
 
+  // Self-Needs Discovery, Browser Web Research & Auto-Linking Helpers + Endpoints
+  async function performAgentBrowserResearch(
+    targetStore: AppStore,
+    params: {
+      query?: string;
+      targetUrl?: string;
+      needId?: string;
+    }
+  ): Promise<BrowserResearchLog> {
+    const ai = getGeminiClient();
+    const state = normalizeSelfNeedsState(
+      targetStore.agentState.selfNeedsState,
+      targetStore
+    );
+    const targetNeed = params.needId
+      ? state.needs.find((n) => n.id === params.needId)
+      : undefined;
+
+    const queryText =
+      params.query?.trim() ||
+      targetNeed?.searchQuery ||
+      'cricket AI scoring analytics win probability broadcast automation best practices';
+
+    let safeTargetUrl: string | undefined;
+    let directPageText = '';
+
+    if (params.targetUrl?.trim()) {
+      const urlCheck = validateExternalAppUrl(params.targetUrl.trim());
+      if (!urlCheck.ok) {
+        throw new Error(urlCheck.error);
+      }
+      await resolveAndVerifyPublicHost(urlCheck.hostname);
+      safeTargetUrl = urlCheck.normalizedUrl;
+
+      // Read a sanitized readable text excerpt directly from the verified public URL (no redirects)
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const pageRes = await fetch(safeTargetUrl, {
+          method: 'GET',
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: {
+            Accept: 'text/html,application/json,text/plain;q=0.9',
+            'User-Agent': 'CricAgent-BrowserResearch/1.0',
+          },
+        });
+        if (pageRes.ok) {
+          const raw = (await pageRes.text()).slice(0, 12000);
+          directPageText = raw
+            .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+            .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 2800);
+        }
+      } catch {
+        // Proceed cleanly with Google Search / URL Context grounding even if host blocks plain fetch
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    const activeCapabilities = targetStore.agentState.capabilities.slice(0, 12).join(', ');
+    const groundingPrompt = `You are the Web Browser Research Module of CricAgent Studio (v${targetStore.agentState.version}).
+Current Capabilities: ${activeCapabilities}
+${targetNeed ? `Investigating Self-Need: "${targetNeed.title}" (${targetNeed.reasonEn})` : ''}
+Research Query: "${queryText}"
+${safeTargetUrl ? `Target Public URL: ${safeTargetUrl}` : ''}
+${directPageText ? `Fetched Page Excerpt: ${directPageText}` : ''}
+
+Use web search${safeTargetUrl ? ' and URL context' : ''} to gather accurate, actionable technical and cricket-domain insights on what skills, formulas, tools, or workflows CricAgent Studio should add to improve itself.
+Format your response cleanly with these exact section headers:
+EN_SUMMARY: <2 concise English sentences summarizing what was found and how it improves CricAgent Studio>
+UR_SUMMARY: <2 concise Urdu sentences summarizing the web research and improvement benefit>
+FINDINGS:
+- <concrete takeaway 1>
+- <concrete takeaway 2>
+- <concrete takeaway 3>
+TOOLS:
+- <recommended skill or tool name 1>
+- <recommended skill or tool name 2>`;
+
+    const groundedResp = await generateWithFallback(ai, {
+      contents: groundingPrompt,
+      config: {
+        tools: safeTargetUrl
+          ? [{ urlContext: {} }, { googleSearch: {} }]
+          : [{ googleSearch: {} }],
+      },
+    });
+
+    const groundedText = (groundedResp.text ?? '').trim();
+    const rawChunks = groundedResp.candidates?.[0]?.groundingMetadata
+      ?.groundingChunks as unknown[] | undefined;
+    const sources: BrowserResearchSource[] = extractSafeWebSourcesFromChunks(rawChunks);
+    if (
+      safeTargetUrl &&
+      !sources.some((s) => s.url === safeTargetUrl)
+    ) {
+      sources.unshift({
+        title: deriveAppNameFromUrl(safeTargetUrl),
+        url: safeTargetUrl,
+      });
+    }
+
+    const structured = parseGroundedResearchText(groundedText, queryText);
+
+    const log: BrowserResearchLog = {
+      id: `browse_${Date.now()}`,
+      query: queryText,
+      targetUrl: safeTargetUrl,
+      needId: targetNeed?.id,
+      summaryEn: structured.summaryEn,
+      summaryUr: structured.summaryUr,
+      keyFindings: structured.keyFindings,
+      recommendedSkillsOrTools: structured.recommendedSkillsOrTools,
+      sources,
+      researchedAt: new Date().toISOString(),
+    };
+
+    state.researchLogs = [log, ...state.researchLogs].slice(0, 12);
+
+    if (targetNeed) {
+      targetNeed.researchSummaryEn = log.summaryEn;
+      targetNeed.researchSummaryUr = log.summaryUr;
+      targetNeed.sourceUrls = sources;
+      targetNeed.updatedAt = new Date().toISOString();
+    }
+
+    targetStore.agentState.selfNeedsState = analyzeAgentSelfNeeds(
+      targetStore,
+      state
+    );
+    return log;
+  }
+
+  async function linkAgentNeed(
+    targetStore: AppStore,
+    params: {
+      needId?: string;
+      linkAs?: 'skill' | 'tool_upgrade' | 'app_url';
+      customTitle?: string;
+      sourceUrl?: string;
+      researchLogId?: string;
+    }
+  ): Promise<{
+    need?: AgentSelfNeed;
+    linkedType: 'skill' | 'tool_upgrade' | 'app_url';
+    linkedName: string;
+    linkedId: string;
+  }> {
+    const state = normalizeSelfNeedsState(
+      targetStore.agentState.selfNeedsState,
+      targetStore
+    );
+    const need = params.needId
+      ? state.needs.find((n) => n.id === params.needId)
+      : state.needs.find((n) => n.status === 'needed');
+    const researchLog = params.researchLogId
+      ? state.researchLogs.find((r) => r.id === params.researchLogId)
+      : need?.id
+        ? state.researchLogs.find((r) => r.needId === need.id)
+        : state.researchLogs[0];
+
+    const effectiveTitle =
+      params.customTitle?.trim() ||
+      need?.title ||
+      researchLog?.recommendedSkillsOrTools?.[0] ||
+      'Adaptive Cricket Intelligence';
+    const effectiveMode =
+      params.linkAs ||
+      (need?.recommendedActionType === 'tool_upgrade'
+        ? 'tool_upgrade'
+        : need?.recommendedActionType === 'app_link' && params.sourceUrl
+          ? 'app_url'
+          : 'skill');
+
+    let linkedType: 'skill' | 'tool_upgrade' | 'app_url' = 'skill';
+    let linkedName = effectiveTitle;
+    let linkedId = '';
+
+    // 1. Existing built-in upgrades shortcut
+    if (
+      need?.id === 'need_projected_score_tool' ||
+      need?.id === 'need_super_over_tool'
+    ) {
+      const upgId =
+        need.id === 'need_projected_score_tool'
+          ? 'upg_run_predictor'
+          : 'upg_super_over';
+      const upg = targetStore.agentState.upgrades.find((u) => u.id === upgId);
+      if (upg) {
+        upg.installed = true;
+        upg.enabled = true;
+        upg.installedAt = new Date().toISOString();
+        targetStore.agentState.version = bumpMinorVersion(
+          targetStore.agentState.version
+        );
+        if (!targetStore.agentState.capabilities.includes(upg.title)) {
+          targetStore.agentState.capabilities.push(upg.title);
+        }
+        linkedType = 'tool_upgrade';
+        linkedName = upg.title;
+        linkedId = upg.id;
+      }
+    }
+
+    // 2. Link external verified URL / data feed into Linked Apps
+    if (!linkedId && effectiveMode === 'app_url') {
+      const candidateUrl =
+        params.sourceUrl?.trim() ||
+        need?.sourceUrls?.[0]?.url ||
+        researchLog?.sources?.[0]?.url;
+      if (candidateUrl) {
+        const linkedApp = await linkAndUnderstandExternalApp(targetStore, {
+          name: effectiveTitle,
+          connectionType: 'url',
+          sourceUrl: candidateUrl,
+        });
+        targetStore.linkedApps = [linkedApp, ...targetStore.linkedApps];
+        linkedType = 'app_url';
+        linkedName = linkedApp.name;
+        linkedId = linkedApp.id;
+      }
+    }
+
+    // 3. Synthesize & verify a full-stack backend + frontend tool upgrade
+    if (!linkedId && effectiveMode === 'tool_upgrade') {
+      const instruction = `Auto-link tool for agent need "${effectiveTitle}": ${
+        need?.researchSummaryEn || need?.reasonEn || researchLog?.summaryEn || effectiveTitle
+      }`;
+      const upgraded = await evolveFullStackUpgrade(targetStore, instruction, {
+        title: effectiveTitle,
+        titleUr: need?.titleUr,
+      });
+      linkedType = 'tool_upgrade';
+      linkedName = upgraded.title;
+      linkedId = upgraded.id;
+    }
+
+    // 4. Default: Develop & activate a grounded executable AgentSkill
+    if (!linkedId) {
+      const ai = getGeminiClient();
+      const activeMatch = targetStore.matches.find(
+        (m) => m.id === targetStore.activeMatchId
+      );
+      const researchContext =
+        need?.researchSummaryEn ||
+        researchLog?.summaryEn ||
+        need?.reasonEn ||
+        effectiveTitle;
+
+      const parsed = await generateJsonWithFallback<{
+        name: string;
+        nameUr: string;
+        category: string;
+        description: string;
+        descriptionUr: string;
+        systemPromptRule: string;
+        triggerKeywords?: string[];
+        formulaType?: string;
+      }>(ai, {
+        contents: `You are CricAgent Studio's Skill Linking Architect.
+Create and link a focused executable AgentSkill to satisfy this agent need:
+Need Title: "${effectiveTitle}"
+Browser Research & Context: "${researchContext}"
+${researchLog?.keyFindings?.length ? `Key Web Findings: ${researchLog.keyFindings.join(' | ')}` : ''}
+
+Pick category from: "scoring", "broadcast", "analytics", "coaching", "automation".
+Pick formulaType from: "win_probability_pro", "partnership_pressure_index", "death_over_strike_lab", "talent_scout_matcher", "custom_calculator".`,
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              name: { type: Type.STRING },
+              nameUr: { type: Type.STRING },
+              category: { type: Type.STRING },
+              description: { type: Type.STRING },
+              descriptionUr: { type: Type.STRING },
+              systemPromptRule: { type: Type.STRING },
+              triggerKeywords: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+              formulaType: { type: Type.STRING },
+            },
+            required: [
+              'name',
+              'nameUr',
+              'category',
+              'description',
+              'descriptionUr',
+              'systemPromptRule',
+            ],
+          },
+        },
+      });
+
+      const validCats: AgentSkill['category'][] = [
+        'scoring',
+        'broadcast',
+        'analytics',
+        'coaching',
+        'automation',
+      ];
+      const safeCat = validCats.includes(parsed.category as AgentSkill['category'])
+        ? (parsed.category as AgentSkill['category'])
+        : 'analytics';
+      const validFormulas: AgentSkill['formulaType'][] = [
+        'win_probability_pro',
+        'partnership_pressure_index',
+        'death_over_strike_lab',
+        'talent_scout_matcher',
+        'custom_calculator',
+      ];
+      const safeFormula = validFormulas.includes(
+        parsed.formulaType as AgentSkill['formulaType']
+      )
+        ? (parsed.formulaType as AgentSkill['formulaType'])
+        : 'death_over_strike_lab';
+
+      const nextVersion = bumpMinorVersion(targetStore.agentState.version);
+      const slug =
+        (parsed.name || effectiveTitle)
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '') || `skill-${Date.now()}`;
+
+      const newSkill: AgentSkill = {
+        id: `skill_${Date.now()}`,
+        slug,
+        name: parsed.name || effectiveTitle,
+        nameUr: parsed.nameUr || need?.titleUr || effectiveTitle,
+        category: safeCat,
+        version: nextVersion,
+        description: parsed.description,
+        descriptionUr: parsed.descriptionUr,
+        systemPromptRule: parsed.systemPromptRule,
+        triggerKeywords: parsed.triggerKeywords ?? [slug],
+        formulaType: safeFormula,
+        enabled: true,
+        autoDeveloped: true,
+        usageCount: 1,
+        createdAt: new Date().toISOString(),
+      };
+      const initialRun = executeAgentSkill(
+        newSkill,
+        activeMatch,
+        targetStore.players
+      );
+      newSkill.lastRunOutputEn = initialRun.outputEn;
+      newSkill.lastRunOutputUr = initialRun.outputUr;
+
+      targetStore.agentState.skills = [
+        newSkill,
+        ...(targetStore.agentState.skills ?? []),
+      ];
+      targetStore.agentState.version = nextVersion;
+      if (!targetStore.agentState.capabilities.includes(`Skill: ${newSkill.name}`)) {
+        targetStore.agentState.capabilities.push(`Skill: ${newSkill.name}`);
+      }
+      linkedType = 'skill';
+      linkedName = newSkill.name;
+      linkedId = newSkill.id;
+    }
+
+    if (need) {
+      need.status = 'linked';
+      need.linkedItemId = linkedId;
+      need.linkedItemName = linkedName;
+      need.updatedAt = new Date().toISOString();
+    }
+    if (researchLog) {
+      researchLog.linkedResultLabel = linkedName;
+    }
+
+    targetStore.agentState.selfNeedsState = analyzeAgentSelfNeeds(
+      targetStore,
+      state
+    );
+    return { need, linkedType, linkedName, linkedId };
+  }
+
+  // Scan agent's own capability gaps & optionally run AI deep audit
+  app.post('/api/agent/needs/scan', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { deepAiAudit } = req.body as { deepAiAudit?: boolean };
+      let state = analyzeAgentSelfNeeds(
+        store,
+        store.agentState.selfNeedsState
+      );
+
+      if (deepAiAudit) {
+        const ai = getGeminiClient();
+        const existingTitles = state.needs.map((n) => n.title).join(', ');
+        const parsed = await generateJsonWithFallback<{
+          discoveredNeeds?: Array<{
+            title: string;
+            titleUr: string;
+            category: string;
+            priority: string;
+            reasonEn: string;
+            reasonUr: string;
+            recommendedActionType: string;
+            searchQuery: string;
+          }>;
+        }>(ai, {
+          contents: `Inspect CricAgent Studio v${store.agentState.version} and identify 2 high-value MISSING capabilities or integrations not yet in: ${existingTitles}.
+Current capabilities: ${store.agentState.capabilities.join('; ')}
+Linked Apps: ${store.linkedApps.length} · Connected Repos: ${store.connectedRepos.length}
+Return 2 concrete, practical self-needs with bilingual English/Urdu details and web search queries so the agent can research and link them.`,
+          config: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                discoveredNeeds: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      title: { type: Type.STRING },
+                      titleUr: { type: Type.STRING },
+                      category: { type: Type.STRING },
+                      priority: { type: Type.STRING },
+                      reasonEn: { type: Type.STRING },
+                      reasonUr: { type: Type.STRING },
+                      recommendedActionType: { type: Type.STRING },
+                      searchQuery: { type: Type.STRING },
+                    },
+                    required: [
+                      'title',
+                      'titleUr',
+                      'category',
+                      'priority',
+                      'reasonEn',
+                      'reasonUr',
+                      'recommendedActionType',
+                      'searchQuery',
+                    ],
+                  },
+                },
+              },
+              required: ['discoveredNeeds'],
+            },
+          },
+        });
+
+        const validCats = new Set([
+          'skill',
+          'tool_upgrade',
+          'web_knowledge',
+          'data_feed',
+          'integration',
+        ]);
+        const validActs = new Set([
+          'skill',
+          'tool_upgrade',
+          'web_research',
+          'app_link',
+        ]);
+        const validPriorities = new Set(['high', 'medium', 'low']);
+        const now = new Date().toISOString();
+
+        for (const item of (parsed.discoveredNeeds ?? []).slice(0, 2)) {
+          if (
+            !item.title?.trim() ||
+            state.needs.some(
+              (n) => n.title.toLowerCase() === item.title.trim().toLowerCase()
+            )
+          ) {
+            continue;
+          }
+          state.needs.unshift({
+            id: `need_ai_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            title: item.title.trim(),
+            titleUr: item.titleUr?.trim() || item.title.trim(),
+            category: (validCats.has(item.category)
+              ? item.category
+              : 'skill') as AgentSelfNeed['category'],
+            priority: (validPriorities.has(item.priority)
+              ? item.priority
+              : 'high') as AgentSelfNeed['priority'],
+            status: 'needed',
+            reasonEn: item.reasonEn,
+            reasonUr: item.reasonUr,
+            recommendedActionType: (validActs.has(item.recommendedActionType)
+              ? item.recommendedActionType
+              : 'skill') as AgentSelfNeed['recommendedActionType'],
+            searchQuery: item.searchQuery || item.title,
+            origin: 'ai',
+            updatedAt: now,
+          });
+        }
+        state = analyzeAgentSelfNeeds(store, state);
+      }
+
+      store.agentState.selfNeedsState = state;
+      saveStore(store);
+      res.json({ store, selfNeedsState: state });
+    } catch (err) {
+      const formatted = formatGeminiRouteError(
+        err,
+        'Failed to audit agent self-needs'
+      );
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // Web Browser Research Endpoint (Google Search Grounding + URL Context)
+  app.post('/api/agent/browser/research', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { query, targetUrl, needId, autoLink } = req.body as {
+        query?: string;
+        targetUrl?: string;
+        needId?: string;
+        autoLink?: boolean;
+      };
+
+      if (!query?.trim() && !targetUrl?.trim() && !needId) {
+        res.status(400).json({
+          error: 'Please enter a web research query, target URL, or needId.',
+        });
+        return;
+      }
+
+      const log = await performAgentBrowserResearch(store, {
+        query,
+        targetUrl,
+        needId,
+      });
+
+      let linkedResult:
+        | {
+            linkedType: string;
+            linkedName: string;
+            linkedId: string;
+          }
+        | undefined;
+
+      if (autoLink) {
+        linkedResult = await linkAgentNeed(store, {
+          needId,
+          researchLogId: log.id,
+          customTitle: log.recommendedSkillsOrTools[0],
+        });
+      }
+
+      const isUr = /[\u0600-\u06FF]/.test(query ?? '');
+      store.agentState.commandLogs.unshift({
+        id: `log_${Date.now()}`,
+        command: targetUrl ? `[Browser] ${targetUrl}` : `[Browser] ${log.query}`,
+        language: isUr ? 'ur' : 'en',
+        reply: isUr ? log.summaryUr : log.summaryEn,
+        executedActions: [
+          `Researched web via Browser Grounding (${log.sources.length} sources)`,
+          ...(linkedResult
+            ? [`Linked ${linkedResult.linkedType}: ${linkedResult.linkedName}`]
+            : []),
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+
+      saveStore(store);
+      res.json({ store, researchLog: log, linkedResult });
+    } catch (err) {
+      const formatted = formatGeminiRouteError(
+        err,
+        'Browser web research failed'
+      );
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // Auto-Link Agent with a Needed Skill, Full-Stack Tool, or External Feed
+  app.post('/api/agent/needs/link', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { needId, linkAs, customTitle, sourceUrl, researchLogId } =
+        req.body as {
+          needId?: string;
+          linkAs?: 'skill' | 'tool_upgrade' | 'app_url';
+          customTitle?: string;
+          sourceUrl?: string;
+          researchLogId?: string;
+        };
+
+      const linked = await linkAgentNeed(store, {
+        needId,
+        linkAs,
+        customTitle,
+        sourceUrl,
+        researchLogId,
+      });
+
+      store.agentState.commandLogs.unshift({
+        id: `log_${Date.now()}`,
+        command: `Link needed capability: ${linked.linkedName}`,
+        language: 'en',
+        reply: `Linked "${linked.linkedName}" (${linked.linkedType}) to CricAgent Studio. Readiness score is now ${store.agentState.selfNeedsState?.readinessScore}%.`,
+        executedActions: [
+          `Linked ${linked.linkedType}: ${linked.linkedName}`,
+          `Updated agent readiness to ${store.agentState.selfNeedsState?.readinessScore}%`,
+        ],
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+
+      saveStore(store);
+      res.json({ store, linked });
+    } catch (err) {
+      const formatted = formatGeminiRouteError(
+        err,
+        'Failed to link agent tool/skill'
+      );
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // Dismiss or restore a discovered agent self-need
+  app.post('/api/agent/needs/dismiss', (req, res) => {
+    store = normalizeStore(store);
+    const { needId, status } = req.body as {
+      needId?: string;
+      status?: 'dismissed' | 'needed';
+    };
+    const state = store.agentState.selfNeedsState!;
+    const target = state.needs.find((n) => n.id === needId);
+    if (!target) {
+      res.status(404).json({ error: 'Need item not found.' });
+      return;
+    }
+    target.status = status === 'needed' ? 'needed' : 'dismissed';
+    target.updatedAt = new Date().toISOString();
+    store.agentState.selfNeedsState = analyzeAgentSelfNeeds(store, state);
+    saveStore(store);
+    res.json({ store });
+  });
+
   // Self-Upgrade Endpoint: toggle/install existing upgrade OR synthesize a brand-new upgrade via Gemini
   app.post('/api/agent/upgrade', async (req, res) => {
     try {
@@ -3381,6 +4085,109 @@ Return concise, crisp fields.`;
         return;
       }
 
+      if (isSelfNeedsQuery(command)) {
+        const state = analyzeAgentSelfNeeds(
+          store,
+          store.agentState.selfNeedsState
+        );
+        store.agentState.selfNeedsState = state;
+        const reply = formatSelfNeedsSummary(
+          state,
+          isUrduInput ? 'ur' : 'en'
+        );
+        const logEntry: AgentCommandLog = {
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply,
+          executedActions: [
+            `Audited Agent Self-Needs (Readiness ${state.readinessScore}%)`,
+            `Identified ${state.needs.filter((n) => n.status === 'needed').length} pending improvements`,
+          ],
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        };
+        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
+          id: logEntry.id,
+          command: logEntry.command,
+          reply: logEntry.reply,
+          language: logEntry.language,
+          actions: logEntry.executedActions,
+          timestamp: logEntry.timestamp,
+        });
+        store.agentState.commandLogs.unshift(logEntry);
+        saveStore(store);
+        res.json({ store, log: logEntry });
+        return;
+      }
+
+      const browserIntent = detectBrowserResearchIntent(command);
+      if (browserIntent.type === 'browse_web') {
+        const researchLog = await performAgentBrowserResearch(store, {
+          query: browserIntent.query,
+          targetUrl: browserIntent.targetUrl,
+        });
+        const logEntry: AgentCommandLog = {
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply: isUrduInput ? researchLog.summaryUr : researchLog.summaryEn,
+          executedActions: [
+            `Browser Search & Grounding (${researchLog.sources.length} verified sources)`,
+            ...researchLog.recommendedSkillsOrTools
+              .slice(0, 2)
+              .map((rec) => `Recommended: ${rec}`),
+          ],
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        };
+        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
+          id: logEntry.id,
+          command: logEntry.command,
+          reply: logEntry.reply,
+          language: logEntry.language,
+          actions: logEntry.executedActions,
+          timestamp: logEntry.timestamp,
+        });
+        store.agentState.commandLogs.unshift(logEntry);
+        saveStore(store);
+        res.json({ store, log: logEntry });
+        return;
+      }
+
+      if (browserIntent.type === 'auto_link_needs') {
+        const linked = await linkAgentNeed(store, {
+          customTitle: browserIntent.goal,
+        });
+        const reply = isUrduInput
+          ? `ایجنٹ نے ضرورت کے مطابق "${linked.linkedName}" (${linked.linkedType}) خود سے لنک کر لیا ہے! اب تیاری کا اسکور ${store.agentState.selfNeedsState?.readinessScore}% ہے۔`
+          : `Auto-linked "${linked.linkedName}" (${linked.linkedType}) to satisfy agent need. Readiness score is now ${store.agentState.selfNeedsState?.readinessScore}%.`;
+        const logEntry: AgentCommandLog = {
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply,
+          executedActions: [
+            `Auto-linked ${linked.linkedType}: ${linked.linkedName}`,
+            `Readiness updated to ${store.agentState.selfNeedsState?.readinessScore}%`,
+          ],
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        };
+        store.agentState.memory = recordMemoryTurn(store.agentState.memory!, {
+          id: logEntry.id,
+          command: logEntry.command,
+          reply: logEntry.reply,
+          language: logEntry.language,
+          actions: logEntry.executedActions,
+          timestamp: logEntry.timestamp,
+        });
+        store.agentState.commandLogs.unshift(logEntry);
+        saveStore(store);
+        res.json({ store, log: logEntry });
+        return;
+      }
+
       if (isDirectSelfUpgrade) {
         const evolved = await evolveFullStackUpgrade(store, command.trim());
         const logEntry: AgentCommandLog = {
@@ -3445,6 +4252,7 @@ Top Players in DB: ${store.players.slice(0, 8).map((p) => `${p.name} (${p.runs} 
 Benchmarked Apps: ${store.benchmarks.map((b) => b.appName).join(', ')}
 Linked Apps (${store.linkedApps.length}): ${store.linkedApps.length > 0 ? store.linkedApps.map((a) => `${a.name} [${a.connectionType}${a.sourceUrl ? `: ${a.sourceUrl}` : ''}]`).join(', ') : 'None yet'}
 Connected Repositories (${store.connectedRepos.length}): ${store.connectedRepos.length > 0 ? store.connectedRepos.map((r) => `${r.name} (${r.filesCount} files, ${r.functions.length} functions: ${r.functions.slice(0, 6).map((f) => f.name).join(', ')})`).join(' | ') : 'None yet'}
+Agent Self-Needs Readiness (${store.agentState.selfNeedsState?.readinessScore ?? 50}%): Pending Needs = ${(store.agentState.selfNeedsState?.needs ?? []).filter((n) => n.status === 'needed').slice(0, 4).map((n) => n.title).join(', ') || 'None'}
 
 Respond in ${isUrduInput ? 'Urdu (with clear cricket terms)' : 'English'} matching the user's command.
 CRITICAL MEMORY & FOCUS RULES:
@@ -3469,6 +4277,9 @@ Also return concrete executable "actions" that mutate the live app whenever the 
 15) list/read functions from a connected repository ("READ_REPO_FUNCTIONS" with repoName)
 16) run goal-based comparative review on a connected repository ("COMPARE_REPO" with repoName, goal)
 17) add/write a goal-based code update to a connected repository ("UPDATE_REPO" with repoName, goal, targetFilePath)
+18) audit agent's own missing needs/skills ("SCAN_SELF_NEEDS")
+19) research info online via browser ("BROWSER_RESEARCH" with researchQuery, sourceUrl)
+20) auto-link a needed skill or tool ("LINK_NEEDED_TOOL" with needTitle, linkAs)
 Keep "reply" concise (1-2 crisp sentences, under 45 words) and keep all string fields short; NEVER write source code or markdown inside JSON fields (the TypeScript compiler pipeline generates the code files separately). If the command is informational/analytical, return actions: [] and give a sharp, focused cricket answer using your memory.`;
 
       const parsed = await generateJsonWithFallback<{
@@ -3536,6 +4347,9 @@ Keep "reply" concise (1-2 crisp sentences, under 45 words) and keep all string f
                     repoName: { type: Type.STRING },
                     goal: { type: Type.STRING },
                     targetFilePath: { type: Type.STRING },
+                    researchQuery: { type: Type.STRING },
+                    needTitle: { type: Type.STRING },
+                    linkAs: { type: Type.STRING },
                   },
                   required: ['type'],
                 },
@@ -3944,6 +4758,46 @@ Keep "reply" concise (1-2 crisp sentences, under 45 words) and keep all string f
               );
             }
           }
+        } else if (type === 'SCAN_SELF_NEEDS') {
+          const state = analyzeAgentSelfNeeds(
+            store,
+            store.agentState.selfNeedsState
+          );
+          store.agentState.selfNeedsState = state;
+          parsed.reply = formatSelfNeedsSummary(
+            state,
+            isUrduInput ? 'ur' : 'en'
+          );
+          executedDescriptions.push(
+            `Scanned self-needs (Readiness ${state.readinessScore}%)`
+          );
+        } else if (type === 'BROWSER_RESEARCH') {
+          const q =
+            (typeof act.researchQuery === 'string' && act.researchQuery.trim()) ||
+            command.trim();
+          const log = await performAgentBrowserResearch(store, {
+            query: q,
+            targetUrl: typeof act.sourceUrl === 'string' ? act.sourceUrl : undefined,
+          });
+          parsed.reply = isUrduInput ? log.summaryUr : log.summaryEn;
+          executedDescriptions.push(
+            `Browser Web Research (${log.sources.length} sources)`
+          );
+        } else if (type === 'LINK_NEEDED_TOOL') {
+          const linkAsVal =
+            act.linkAs === 'tool_upgrade' || act.linkAs === 'app_url'
+              ? act.linkAs
+              : 'skill';
+          const linked = await linkAgentNeed(store, {
+            customTitle:
+              typeof act.needTitle === 'string' ? act.needTitle : undefined,
+            linkAs: linkAsVal,
+            sourceUrl:
+              typeof act.sourceUrl === 'string' ? act.sourceUrl : undefined,
+          });
+          executedDescriptions.push(
+            `Auto-linked ${linked.linkedType}: ${linked.linkedName}`
+          );
         }
       }
 

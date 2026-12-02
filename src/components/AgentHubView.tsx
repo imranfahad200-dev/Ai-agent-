@@ -38,6 +38,7 @@ import {
   pickSupportedRecordingMimeType,
 } from '../utils/voiceHelpers';
 import { AgentMemoryPanel } from './AgentMemoryPanel';
+import { AgentSelfNeedsPanel } from './AgentSelfNeedsPanel';
 import { SelfHealingDebugPanel } from './SelfHealingDebugPanel';
 import { SkillsStudioPanel } from './SkillsStudioPanel';
 import { UpgradeWidgets } from './UpgradeWidgets';
@@ -83,6 +84,24 @@ interface AgentHubViewProps {
     contextWindowLimit?: number;
     clearHistory?: boolean;
   }) => Promise<void>;
+  onScanSelfNeeds: (deepAiAudit?: boolean) => Promise<void>;
+  onBrowserResearch: (payload: {
+    query?: string;
+    targetUrl?: string;
+    needId?: string;
+    autoLink?: boolean;
+  }) => Promise<void>;
+  onLinkSelfNeed: (payload: {
+    needId?: string;
+    linkAs?: 'skill' | 'tool_upgrade' | 'app_url';
+    customTitle?: string;
+    sourceUrl?: string;
+    researchLogId?: string;
+  }) => Promise<void>;
+  onDismissSelfNeed: (
+    needId: string,
+    status: 'dismissed' | 'needed'
+  ) => Promise<void>;
   onNavigateTab: (tab: 'scorer' | 'broadcast' | 'players' | 'benchmarks') => void;
 }
 
@@ -107,6 +126,10 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
   onUpdateGoal,
   onUpdateFact,
   onUpdateMemorySettings,
+  onScanSelfNeeds,
+  onBrowserResearch,
+  onLinkSelfNeed,
+  onDismissSelfNeed,
   onNavigateTab,
 }) => {
   const copy = UI_COPY[language];
@@ -1295,6 +1318,16 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
         onUpdateGoal={onUpdateGoal}
         onUpdateFact={onUpdateFact}
         onUpdateMemorySettings={onUpdateMemorySettings}
+      />
+
+      {/* Agent Self-Needs Discovery, Browser Research & Tool Linking */}
+      <AgentSelfNeedsPanel
+        selfNeedsState={agentState.selfNeedsState}
+        language={language}
+        onScanNeeds={onScanSelfNeeds}
+        onBrowserResearch={onBrowserResearch}
+        onLinkNeed={onLinkSelfNeed}
+        onDismissNeed={onDismissSelfNeed}
       />
 
       {/* Advanced System Tools Toggle when simplified UI mode hides clutter */}
