@@ -102,6 +102,15 @@ import {
   type ClonedSubAppBlueprint,
   type SubAppMutationInput,
 } from './src/utils/subAppEngine';
+import {
+  buildEngineeredAppArtifactFallback,
+  buildSpawnedAgentRecord,
+  classifyCommandIntentAndTarget,
+  formatEngineeredAppReply,
+  formatGeneratedCodeSnippet,
+  inferChildAgentSpecialty,
+  normalizeCentralCoreConfig,
+} from './src/utils/centralIntelligenceEngine';
 
 const execFileAsync = promisify(execFile);
 import type {
@@ -117,11 +126,17 @@ import type {
   BroadcastConfig,
   BrowserResearchLog,
   BrowserResearchSource,
+  CentralIntelligenceConfig,
+  ChildAgentSpecialty,
+  ChildAgentTool,
   ClonedSubApp,
   ConnectedRepo,
   ConsoleEaseMode,
   ConsoleThemeStyle,
+  CorePersonaMode,
+  CoreReasoningDepth,
   DebugIncident,
+  EngineeredFileSpec,
   LanguageMode,
   LinkedApp,
   LinkedAppType,
@@ -131,6 +146,8 @@ import type {
   RepoComparisonReport,
   RepoFunctionInfo,
   RepoUpdateRecord,
+  SoftwareBlueprintArtifact,
+  SpawnedAgent,
   SubAppSourceKind,
   UiEvolutionConfig,
 } from './src/types/cricket';
@@ -195,6 +212,20 @@ function normalizeStore(store: AppStore): AppStore {
   const clonerCap = 'App Cloner & Dynamic Sub-App Runner';
   if (!store.agentState.capabilities.includes(clonerCap)) {
     store.agentState.capabilities.push(clonerCap);
+  }
+  const nexusCap =
+    'Universal Central Intelligence, Software Engineer & Agent Architect';
+  if (!store.agentState.capabilities.includes(nexusCap)) {
+    store.agentState.capabilities.push(nexusCap);
+  }
+  store.agentState.centralCore = normalizeCentralCoreConfig(
+    store.agentState.centralCore
+  );
+  if (!Array.isArray(store.agentState.spawnedAgents)) {
+    store.agentState.spawnedAgents = [];
+  }
+  if (!Array.isArray(store.agentState.engineeredApps)) {
+    store.agentState.engineeredApps = [];
   }
   store.agentState.selfNeedsState = normalizeSelfNeedsState(
     store.agentState.selfNeedsState,
@@ -413,6 +444,14 @@ function formatGeminiRouteError(
       status: 403,
       message:
         'Gemini API access denied (403). Please verify GEMINI_API_KEY in Settings > Secrets.',
+    };
+  }
+
+  if (/503|UNAVAILABLE|high demand|overloaded/i.test(trimmed)) {
+    return {
+      status: 503,
+      message:
+        'Live AI model is experiencing temporary high demand (503). Please retry in a few seconds.',
     };
   }
 
@@ -4968,6 +5007,686 @@ Return concise, crisp fields.`;
     res.json({ store });
   });
 
+  // Central Intelligence Core Helpers: Universal Knowledge, Software Engineer Studio & Child Agent Architect
+  async function runCentralKnowledgeQuery(
+    ai: GoogleGenAI,
+    command: string,
+    memorySystemBlock: string,
+    conversationHistory: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>,
+    lang: LanguageMode,
+    depth: 'low' | 'high',
+    enableSearch: boolean,
+    onPartialReply?: (text: string) => void
+  ): Promise<{ reply: string; sources: BrowserResearchSource[] }> {
+    const coreCfg = normalizeCentralCoreConfig(store.agentState.centralCore);
+    const systemPrompt = `You are "${coreCfg.coreName}", a world-class bilingual (Urdu & English) Universal Central Intelligence & Software Engineering System inside CricAgent Studio (v${store.agentState.version}), operating at the clarity, factual precision, and reasoning rigor of Google Gemini & GPT Astra.
+
+Your responsibilities:
+1. Understand the user's true intent, goal, and target accurately across software engineering, science, technology, history, business, math, or cricket.
+2. Provide accurate, well-structured, up-to-date answers directly in ${lang === 'ur' ? 'natural clear Urdu' : 'clear concise English'}.
+3. Never invent fake citations, unverified versions, or fabricated URLs. Keep responses crisp, accurate, and directly useful (2-5 clear sentences or concise structured points).
+
+${memorySystemBlock}`;
+
+    const attempts: Array<{ model: string; useSearch: boolean; level: ThinkingLevel }> = [
+      {
+        model: 'gemini-4-hydrogen',
+        useSearch: enableSearch,
+        level: depth === 'high' ? ThinkingLevel.HIGH : ThinkingLevel.LOW,
+      },
+      {
+        model: 'gemini-3.1-flash-lite',
+        useSearch: enableSearch,
+        level: ThinkingLevel.LOW,
+      },
+      {
+        model: 'gemini-4-hydrogen',
+        useSearch: false,
+        level: ThinkingLevel.LOW,
+      },
+      {
+        model: 'gemini-3.1-flash-lite',
+        useSearch: false,
+        level: ThinkingLevel.LOW,
+      },
+    ];
+
+    let lastErr: unknown;
+    for (let i = 0; i < attempts.length; i += 1) {
+      const att = attempts[i];
+      try {
+        const stream = await ai.models.generateContentStream({
+          model: att.model,
+          contents: [
+            ...conversationHistory.slice(-6),
+            { role: 'user', parts: [{ text: command.trim() }] },
+          ],
+          config: {
+            systemInstruction: systemPrompt,
+            maxOutputTokens: 2048,
+            thinkingConfig: {
+              thinkingLevel: att.level,
+            },
+            ...(att.useSearch ? { tools: [{ googleSearch: {} }] } : {}),
+          },
+        });
+
+        let accumulated = '';
+        let latestChunks: unknown[] | undefined;
+        for await (const chunk of stream) {
+          if (chunk.text) {
+            accumulated += chunk.text;
+            onPartialReply?.(accumulated.trim());
+          }
+          const candChunks = chunk.candidates?.[0]?.groundingMetadata?.groundingChunks as
+            | unknown[]
+            | undefined;
+          if (candChunks && candChunks.length > 0) {
+            latestChunks = candChunks;
+          }
+        }
+        const reply =
+          accumulated.trim() ||
+          (lang === 'ur'
+            ? 'معلومات حاصل کر لی گئی ہیں، براہِ کرم سوال مزید واضح کریں۔'
+            : 'Information processed. Please refine your query if you need more detail.');
+        const sources = extractSafeWebSourcesFromChunks(latestChunks);
+        return { reply, sources };
+      } catch (err) {
+        lastErr = err;
+        if (i === attempts.length - 1) throw err;
+        await new Promise((resolve) => setTimeout(resolve, 800));
+      }
+    }
+    throw lastErr;
+  }
+
+  async function engineerFullAppWithBlueprint(
+    targetStore: AppStore,
+    params: {
+      appName?: string;
+      prompt: string;
+      createdByAgentName?: string;
+    }
+  ): Promise<{ artifact: SoftwareBlueprintArtifact; subApp: ClonedSubApp }> {
+    if (!Array.isArray(targetStore.agentState.engineeredApps)) {
+      targetStore.agentState.engineeredApps = [];
+    }
+    const cleanPrompt = params.prompt.trim();
+    const derivedName =
+      params.appName?.trim() ||
+      cleanPrompt
+        .replace(/^(build|engineer|architect|create|develop|make|scaffold|ایک|نئی|نیا|ایپ|بناؤ|تیار کرو)\s+/i, '')
+        .slice(0, 48) ||
+      'Nexus Engineered App';
+
+    const subAppPromise = synthesizeAndStoreClonedSubApp(targetStore, {
+      sourceKind: 'custom_prompt',
+      customName: params.appName?.trim() || undefined,
+      customPrompt: cleanPrompt,
+    });
+
+    const aiCodePromise = process.env.GEMINI_API_KEY
+      ? (async () => {
+          try {
+            const ai = getGeminiClient();
+            return await generateJsonWithFallback<{
+              appName: string;
+              appNameUr: string;
+              taglineEn: string;
+              taglineUr: string;
+              techStack: string[];
+              architectureSummaryEn: string;
+              architectureSummaryUr: string;
+              files: Array<{
+                path: string;
+                language: string;
+                purposeEn: string;
+                purposeUr: string;
+                code: string;
+              }>;
+            }>(ai, {
+              contents: `You are CricAgent Nexus Core acting as a Principal Full-Stack Software Engineer.
+Design and write clean, multi-line indented source files for this software engineering request:
+App Name Hint: "${derivedName}"
+Engineering Requirement: "${cleanPrompt}"
+
+Generate exactly 3 focused files:
+1. Typed domain interfaces (.ts)
+2. Validated Express API routes (.ts)
+3. Interactive React + Tailwind dashboard component (.tsx)
+
+Never use eval, new Function, or dangerouslySetInnerHTML. Format code with real newlines and 2-space indentation (<35 lines per file).`,
+              config: {
+                maxOutputTokens: 3072,
+                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                responseMimeType: 'application/json',
+                responseSchema: {
+                  type: Type.OBJECT,
+                  properties: {
+                    appName: { type: Type.STRING },
+                    appNameUr: { type: Type.STRING },
+                    taglineEn: { type: Type.STRING },
+                    taglineUr: { type: Type.STRING },
+                    techStack: { type: Type.ARRAY, items: { type: Type.STRING } },
+                    architectureSummaryEn: { type: Type.STRING },
+                    architectureSummaryUr: { type: Type.STRING },
+                    files: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          path: { type: Type.STRING },
+                          language: { type: Type.STRING },
+                          purposeEn: { type: Type.STRING },
+                          purposeUr: { type: Type.STRING },
+                          code: { type: Type.STRING },
+                        },
+                        required: ['path', 'language', 'purposeEn', 'purposeUr', 'code'],
+                      },
+                    },
+                  },
+                  required: [
+                    'appName',
+                    'appNameUr',
+                    'taglineEn',
+                    'taglineUr',
+                    'techStack',
+                    'architectureSummaryEn',
+                    'architectureSummaryUr',
+                    'files',
+                  ],
+                },
+              },
+            });
+          } catch {
+            return undefined;
+          }
+        })()
+      : Promise.resolve(undefined);
+
+    const [subApp, aiSpec] = await Promise.all([subAppPromise, aiCodePromise]);
+
+    const fallback = buildEngineeredAppArtifactFallback(
+      params.appName?.trim() || subApp.name || derivedName,
+      cleanPrompt,
+      subApp.id,
+      params.createdByAgentName ||
+        targetStore.agentState.centralCore?.coreName ||
+        'CricAgent Nexus Core'
+    );
+
+    let artifact: SoftwareBlueprintArtifact = fallback;
+
+    if (aiSpec) {
+      const validLangs = new Set(['typescript', 'tsx', 'json', 'markdown']);
+      const files: EngineeredFileSpec[] = (aiSpec.files ?? [])
+        .filter((f) => f.path?.trim() && f.code?.trim())
+        .slice(0, 5)
+        .map((f) => ({
+          path: f.path.trim().replace(/^\/+/, '').slice(0, 120),
+          language: (validLangs.has(f.language)
+            ? f.language
+            : f.path.endsWith('.tsx')
+              ? 'tsx'
+              : 'typescript') as EngineeredFileSpec['language'],
+          purposeEn: f.purposeEn.trim(),
+          purposeUr: f.purposeUr.trim(),
+          code: formatGeneratedCodeSnippet(f.code),
+        }));
+
+      if (files.length > 0) {
+        artifact = {
+          ...fallback,
+          appName: aiSpec.appName?.trim() || fallback.appName,
+          appNameUr: aiSpec.appNameUr?.trim() || fallback.appNameUr,
+          taglineEn: aiSpec.taglineEn?.trim() || fallback.taglineEn,
+          taglineUr: aiSpec.taglineUr?.trim() || fallback.taglineUr,
+          techStack:
+            aiSpec.techStack?.length > 0
+              ? aiSpec.techStack.slice(0, 6)
+              : fallback.techStack,
+          architectureSummaryEn:
+            aiSpec.architectureSummaryEn?.trim() || fallback.architectureSummaryEn,
+          architectureSummaryUr:
+            aiSpec.architectureSummaryUr?.trim() || fallback.architectureSummaryUr,
+          files,
+        };
+        subApp.name = artifact.appName.slice(0, 64);
+        subApp.nameUr = artifact.appNameUr.slice(0, 64);
+      }
+    }
+
+    targetStore.agentState.engineeredApps.unshift(artifact);
+    if (targetStore.agentState.engineeredApps.length > 15) {
+      targetStore.agentState.engineeredApps =
+        targetStore.agentState.engineeredApps.slice(0, 15);
+    }
+    return { artifact, subApp };
+  }
+
+  async function createSpawnedChildAgent(
+    targetStore: AppStore,
+    params: {
+      name?: string;
+      role?: string;
+      specialty?: ChildAgentSpecialty;
+      instruction: string;
+      toolsEnabled?: ChildAgentTool[];
+    }
+  ): Promise<SpawnedAgent> {
+    if (!Array.isArray(targetStore.agentState.spawnedAgents)) {
+      targetStore.agentState.spawnedAgents = [];
+    }
+    const inferredSpecialty =
+      params.specialty ?? inferChildAgentSpecialty(params.instruction);
+    let child = buildSpawnedAgentRecord(
+      {
+        name: params.name,
+        role: params.role,
+        specialty: inferredSpecialty,
+        systemInstruction: params.instruction,
+        toolsEnabled: params.toolsEnabled,
+        parentAgentVersion: targetStore.agentState.version,
+      },
+      targetStore.agentState.spawnedAgents.length
+    );
+
+    if (process.env.GEMINI_API_KEY) {
+      try {
+        const ai = getGeminiClient();
+        const designed = await generateJsonWithFallback<{
+          name: string;
+          nameUr: string;
+          role: string;
+          roleUr: string;
+          specialty: string;
+          systemInstruction: string;
+          pinnedKnowledge: string[];
+        }>(ai, {
+          contents: `You are CricAgent Nexus Core designing a new autonomous child AI agent modeled after yourself.
+Requested Agent Specification: "${params.instruction}"
+${params.name ? `Preferred Name: ${params.name}` : ''}
+${params.role ? `Preferred Role: ${params.role}` : ''}
+
+Pick specialty from: "software_engineer", "research_analyst", "qa_security", "product_architect", "cricket_tactician", "custom".
+Craft a crisp, actionable systemInstruction for this child agent so it understands user intent, acts autonomously, and outputs accurate bilingual (Urdu & English) work.`,
+          config: {
+            maxOutputTokens: 2048,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                name: { type: Type.STRING },
+                nameUr: { type: Type.STRING },
+                role: { type: Type.STRING },
+                roleUr: { type: Type.STRING },
+                specialty: { type: Type.STRING },
+                systemInstruction: { type: Type.STRING },
+                pinnedKnowledge: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: [
+                'name',
+                'nameUr',
+                'role',
+                'roleUr',
+                'specialty',
+                'systemInstruction',
+              ],
+            },
+          },
+        });
+
+        const validSpec: ChildAgentSpecialty[] = [
+          'software_engineer',
+          'research_analyst',
+          'qa_security',
+          'product_architect',
+          'cricket_tactician',
+          'custom',
+        ];
+        child = buildSpawnedAgentRecord(
+          {
+            name: params.name?.trim() || designed.name,
+            nameUr: designed.nameUr,
+            role: params.role?.trim() || designed.role,
+            roleUr: designed.roleUr,
+            specialty: validSpec.includes(designed.specialty as ChildAgentSpecialty)
+              ? (designed.specialty as ChildAgentSpecialty)
+              : inferredSpecialty,
+            systemInstruction: designed.systemInstruction,
+            toolsEnabled: params.toolsEnabled,
+            pinnedKnowledge: designed.pinnedKnowledge ?? [],
+            parentAgentVersion: targetStore.agentState.version,
+          },
+          targetStore.agentState.spawnedAgents.length
+        );
+      } catch {
+        // Fallback cleanly to deterministic child agent record
+      }
+    }
+
+    targetStore.agentState.spawnedAgents.unshift(child);
+    if (targetStore.agentState.spawnedAgents.length > 20) {
+      targetStore.agentState.spawnedAgents =
+        targetStore.agentState.spawnedAgents.slice(0, 20);
+    }
+    return child;
+  }
+
+  async function executeChildAgentPrompt(
+    targetStore: AppStore,
+    agentId: string,
+    prompt: string,
+    languageOverride?: LanguageMode
+  ): Promise<{
+    agent: SpawnedAgent;
+    reply: string;
+    sources: BrowserResearchSource[];
+    createdSubAppId?: string;
+  }> {
+    const agent = (targetStore.agentState.spawnedAgents ?? []).find(
+      (a) => a.id === agentId
+    );
+    if (!agent) {
+      throw new Error('Child agent not found.');
+    }
+    if (agent.status !== 'active') {
+      throw new Error(`Child agent "${agent.name}" is currently paused.`);
+    }
+
+    const isUr =
+      /[\u0600-\u06FF]/.test(prompt) || languageOverride === 'ur';
+    const lang: LanguageMode = isUr ? 'ur' : 'en';
+
+    let reply = '';
+    let sources: BrowserResearchSource[] = [];
+    let createdSubAppId: string | undefined;
+
+    // Check if task explicitly asks this child agent to build/engineer an app and it has app_builder capability
+    const wantsAppBuild =
+      agent.toolsEnabled.includes('app_builder') &&
+      /(?:سافٹ\s*ویئر|ویب\s*ایپ|ایپ)\s*(?:بنا|تیار|کوڈ)|(?:build|engineer|create|architect)\s+(?:a\s+|an\s+)?(?:[a-zA-Z0-9\s-]{0,40}\s+)?(?:app|tool|dashboard|tracker)/i.test(
+        prompt
+      );
+
+    if (wantsAppBuild) {
+      const engineered = await engineerFullAppWithBlueprint(targetStore, {
+        prompt,
+        createdByAgentName: agent.name,
+      });
+      createdSubAppId = engineered.subApp.id;
+      reply = formatEngineeredAppReply(engineered.artifact, lang);
+    } else if (process.env.GEMINI_API_KEY) {
+      const ai = getGeminiClient();
+      const useSearch = agent.toolsEnabled.includes('google_search');
+      const systemPrompt = `${agent.systemInstruction}
+Agent Identity: ${agent.name} (${agent.role}) | Namespace: ${agent.isolatedNamespace}
+Tools Enabled: ${agent.toolsEnabled.join(', ')}
+${agent.pinnedKnowledge.length > 0 ? `Core Directives:\n${agent.pinnedKnowledge.map((k) => `- ${k}`).join('\n')}` : ''}
+Reply concisely and accurately in ${lang === 'ur' ? 'Urdu' : 'English'}.`;
+
+      const attempts: Array<{ model: string; useSearch: boolean }> = [
+        { model: 'gemini-4-hydrogen', useSearch },
+        { model: 'gemini-3.1-flash-lite', useSearch },
+        ...(useSearch ? [{ model: 'gemini-3.1-flash-lite', useSearch: false }] : []),
+      ];
+
+      let executed = false;
+      for (let i = 0; i < attempts.length; i += 1) {
+        const att = attempts[i];
+        try {
+          const resp = await ai.models.generateContent({
+            model: att.model,
+            contents: prompt.trim(),
+            config: {
+              systemInstruction: systemPrompt,
+              maxOutputTokens: 2048,
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              ...(att.useSearch ? { tools: [{ googleSearch: {} }] } : {}),
+            },
+          });
+          reply =
+            (resp.text ?? '').trim() ||
+            (lang === 'ur'
+              ? `${agent.nameUr} نے ہدایت پر عمل مکمل کر لیا۔`
+              : `${agent.name} completed the assigned task.`);
+          sources = extractSafeWebSourcesFromChunks(
+            resp.candidates?.[0]?.groundingMetadata?.groundingChunks as
+              | unknown[]
+              | undefined
+          );
+          executed = true;
+          break;
+        } catch (err) {
+          if (i === attempts.length - 1) {
+            throw err;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+      }
+      if (!executed && !reply) {
+        reply =
+          lang === 'ur'
+            ? `${agent.nameUr} نے آپ کی ہدایت ریکارڈ کر لی۔`
+            : `${agent.name} completed the task.`;
+      }
+    } else {
+      reply =
+        lang === 'ur'
+          ? `${agent.nameUr} (${agent.roleUr}) نے آف لائن موڈ میں آپ کی ہدایت ریکارڈ کر لی ہے: "${prompt.trim()}"۔`
+          : `${agent.name} (${agent.role}) processed your prompt offline: "${prompt.trim()}".`;
+    }
+
+    const now = new Date().toISOString();
+    agent.lastRunAt = now;
+    agent.runLogs.unshift({
+      id: `crun_${Date.now()}`,
+      prompt: prompt.trim(),
+      reply,
+      language: lang,
+      sources: sources.length > 0 ? sources : undefined,
+      createdSubAppId,
+      executedAt: now,
+    });
+    if (agent.runLogs.length > 20) {
+      agent.runLogs = agent.runLogs.slice(0, 20);
+    }
+    return { agent, reply, sources, createdSubAppId };
+  }
+
+  // Central Intelligence Core Config Endpoint
+  app.post('/api/agent/core/config', (req, res) => {
+    store = normalizeStore(store);
+    const {
+      coreName,
+      personaMode,
+      reasoningDepth,
+      universalSearchGrounding,
+      autoSoftwareEngineer,
+    } = req.body as Partial<CentralIntelligenceConfig>;
+
+    const current = normalizeCentralCoreConfig(store.agentState.centralCore);
+    store.agentState.centralCore = normalizeCentralCoreConfig({
+      ...current,
+      ...(coreName !== undefined ? { coreName } : {}),
+      ...(personaMode !== undefined ? { personaMode: personaMode as CorePersonaMode } : {}),
+      ...(reasoningDepth !== undefined
+        ? { reasoningDepth: reasoningDepth as CoreReasoningDepth }
+        : {}),
+      ...(universalSearchGrounding !== undefined
+        ? { universalSearchGrounding: Boolean(universalSearchGrounding) }
+        : {}),
+      ...(autoSoftwareEngineer !== undefined
+        ? { autoSoftwareEngineer: Boolean(autoSoftwareEngineer) }
+        : {}),
+      updatedAt: new Date().toISOString(),
+    });
+    saveStore(store);
+    res.json({ store, centralCore: store.agentState.centralCore });
+  });
+
+  // Software Engineer Studio Endpoint (Builds Multi-File Code + Launches Live Sub-App)
+  app.post('/api/agent/engineer/build', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { appName, prompt } = req.body as {
+        appName?: string;
+        prompt?: string;
+      };
+      if (!prompt?.trim() && !appName?.trim()) {
+        res.status(400).json({
+          error: 'Please enter an app name or software specification.',
+        });
+        return;
+      }
+      const { artifact, subApp } = await engineerFullAppWithBlueprint(store, {
+        appName,
+        prompt: prompt?.trim() || appName?.trim() || 'Custom Engineered App',
+      });
+      const isUr = /[\u0600-\u06FF]/.test(prompt ?? appName ?? '');
+      store.agentState.commandLogs.unshift({
+        id: `log_${Date.now()}`,
+        command: `[Software Engineer] ${artifact.appName}`,
+        language: isUr ? 'ur' : 'en',
+        reply: formatEngineeredAppReply(artifact, isUr ? 'ur' : 'en'),
+        executedActions: [
+          `Engineered ${artifact.files.length} source files`,
+          `Launched live sub-app: ${subApp.name}`,
+        ],
+        intentBadge: 'software_engineer_app',
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+      saveStore(store);
+      res.json({ store, artifact, subApp });
+    } catch (err) {
+      const formatted = formatGeminiRouteError(
+        err,
+        'Failed to engineer application blueprint'
+      );
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  // Child Agent Architect Endpoints
+  app.post('/api/agent/spawn/create', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { name, role, specialty, instruction, toolsEnabled } = req.body as {
+        name?: string;
+        role?: string;
+        specialty?: ChildAgentSpecialty;
+        instruction?: string;
+        toolsEnabled?: ChildAgentTool[];
+      };
+      if (!instruction?.trim() && !role?.trim() && !name?.trim()) {
+        res.status(400).json({
+          error: 'Please describe the child agent role or goal.',
+        });
+        return;
+      }
+      const agent = await createSpawnedChildAgent(store, {
+        name,
+        role,
+        specialty,
+        instruction:
+          instruction?.trim() ||
+          `${name?.trim() || 'Specialist Agent'} (${role?.trim() || 'Autonomous Engineer'})`,
+        toolsEnabled,
+      });
+      const isUr = /[\u0600-\u06FF]/.test(instruction ?? role ?? name ?? '');
+      store.agentState.commandLogs.unshift({
+        id: `log_${Date.now()}`,
+        command: `[Spawn Agent] ${agent.name}`,
+        language: isUr ? 'ur' : 'en',
+        reply: isUr
+          ? `نیا خود مختار ایجنٹ "${agent.nameUr || agent.name}" (${agent.roleUr || agent.role}) تخلیق کر دیا گیا ہے۔`
+          : `Spawned autonomous child agent "${agent.name}" (${agent.role}).`,
+        executedActions: [
+          `Created child agent: ${agent.name}`,
+          `Isolated namespace: ${agent.isolatedNamespace}`,
+        ],
+        intentBadge: 'create_child_agent',
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+      saveStore(store);
+      res.json({ store, agent });
+    } catch (err) {
+      const formatted = formatGeminiRouteError(
+        err,
+        'Failed to create autonomous child agent'
+      );
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  app.post('/api/agent/spawn/run', async (req, res) => {
+    store = normalizeStore(store);
+    try {
+      const { agentId, prompt, language } = req.body as {
+        agentId?: string;
+        prompt?: string;
+        language?: LanguageMode;
+      };
+      if (!agentId || !prompt?.trim()) {
+        res.status(400).json({ error: 'agentId and prompt are required.' });
+        return;
+      }
+      const result = await executeChildAgentPrompt(
+        store,
+        agentId,
+        prompt,
+        language
+      );
+      saveStore(store);
+      res.json({
+        store,
+        agent: result.agent,
+        reply: result.reply,
+        sources: result.sources,
+        createdSubAppId: result.createdSubAppId,
+      });
+    } catch (err) {
+      const formatted = formatGeminiRouteError(
+        err,
+        'Failed to run child agent task'
+      );
+      res.status(formatted.status).json({ error: formatted.message });
+    }
+  });
+
+  app.post('/api/agent/spawn/toggle', (req, res) => {
+    store = normalizeStore(store);
+    const { agentId } = req.body as { agentId?: string };
+    const agent = (store.agentState.spawnedAgents ?? []).find(
+      (a) => a.id === agentId
+    );
+    if (!agent) {
+      res.status(404).json({ error: 'Child agent not found.' });
+      return;
+    }
+    agent.status = agent.status === 'active' ? 'paused' : 'active';
+    saveStore(store);
+    res.json({ store, agent });
+  });
+
+  app.post('/api/agent/spawn/delete', (req, res) => {
+    store = normalizeStore(store);
+    const { agentId } = req.body as { agentId?: string };
+    if (!agentId) {
+      res.status(400).json({ error: 'agentId is required.' });
+      return;
+    }
+    store.agentState.spawnedAgents = (store.agentState.spawnedAgents ?? []).filter(
+      (a) => a.id !== agentId
+    );
+    saveStore(store);
+    res.json({ store });
+  });
+
   // Central AI Agent Command Pipeline (Fast Mode + Real-Time Step & Token Streaming)
   async function executeAgentCommandPipeline(
     command: string,
@@ -5118,6 +5837,35 @@ Return concise, crisp fields.`;
       });
     }
 
+    // Step 1b: Central Intelligence Intent & Target Classification
+    const coreCfg = normalizeCentralCoreConfig(store.agentState.centralCore);
+    const classifiedIntent = classifyCommandIntentAndTarget(command, {
+      spawnedAgents: store.agentState.spawnedAgents ?? [],
+      linkedAppsCount: store.linkedApps.length,
+      connectedReposCount: store.connectedRepos.length,
+      personaMode: coreCfg.personaMode,
+      reasoningDepth: coreCfg.reasoningDepth,
+    });
+    coreCfg.lastClassifiedIntent = {
+      intentType: classifiedIntent.intentType,
+      targetEntity: classifiedIntent.targetEntity,
+      goalSummaryEn: classifiedIntent.goalSummaryEn,
+      goalSummaryUr: classifiedIntent.goalSummaryUr,
+      confidence: classifiedIntent.confidence,
+      classifiedAt: new Date().toISOString(),
+    };
+    store.agentState.centralCore = coreCfg;
+
+    emitStep({
+      id: 'step_intent',
+      phase: 'intent_routing',
+      status: 'done',
+      labelEn: `Intent: ${classifiedIntent.intentType.replace(/_/g, ' ')}`,
+      labelUr: 'مقصد اور ہدف کی شناخت مکمل',
+      detailEn: `${classifiedIntent.targetEntity ?? 'Nexus Core'} · ${classifiedIntent.goalSummaryEn}`,
+      detailUr: `${classifiedIntent.targetEntity ?? 'نیکسس کور'} · ${classifiedIntent.goalSummaryUr}`,
+    });
+
     // Step 2: Gather Live Match, Players & Module Telemetry
     const activeMatch = store.matches.find((m) => m.id === store.activeMatchId);
     const activeInn = activeMatch?.innings[activeMatch.currentInningsIndex];
@@ -5128,26 +5876,27 @@ Return concise, crisp fields.`;
       id: 'step_match',
       phase: 'match_telemetry',
       status: 'done',
-      labelEn: 'Gathered live match & skills',
-      labelUr: 'لائیو میچ اور سکلز اکٹھے کر لیے گئے',
-      detailEn: `${matchSnap} · ${store.agentState.capabilities.length} modules`,
-      detailUr: `${matchSnap} · ${store.agentState.capabilities.length} ماڈیولز`,
+      labelEn: 'Gathered live match, skills & agents',
+      labelUr: 'لائیو میچ، سکلز اور ایجنٹس اکٹھے کر لیے گئے',
+      detailEn: `${matchSnap} · ${store.agentState.capabilities.length} modules · ${(store.agentState.spawnedAgents ?? []).length} child agents`,
+      detailUr: `${matchSnap} · ${store.agentState.capabilities.length} ماڈیولز · ${(store.agentState.spawnedAgents ?? []).length} ذیلی ایجنٹس`,
     });
 
     if (
       store.linkedApps.length > 0 ||
       store.connectedRepos.length > 0 ||
       isListLinkedAppsQuery(command) ||
-      isSelfNeedsQuery(command)
+      isSelfNeedsQuery(command) ||
+      classifiedIntent.needsLiveWorldSearch
     ) {
       emitStep({
         id: 'step_external',
         phase: 'external_sources',
         status: 'done',
-        labelEn: 'Checked linked apps, repos & needs',
-        labelUr: 'منسلک ایپس، ریپوز اور ضروریات چیک ہوئیں',
-        detailEn: `${store.linkedApps.length} apps · ${store.connectedRepos.length} repos`,
-        detailUr: `${store.linkedApps.length} ایپس · ${store.connectedRepos.length} ریپوز`,
+        labelEn: 'Checked linked apps, repos & web grounding',
+        labelUr: 'منسلک ایپس، ریپوز اور ویب گراؤنڈنگ چیک ہوئیں',
+        detailEn: `${store.linkedApps.length} apps · ${store.connectedRepos.length} repos${classifiedIntent.needsLiveWorldSearch ? ' · Search ready' : ''}`,
+        detailUr: `${store.linkedApps.length} ایپس · ${store.connectedRepos.length} ریپوز${classifiedIntent.needsLiveWorldSearch ? ' · ویب سرچ فعال' : ''}`,
       });
     }
 
@@ -5452,7 +6201,204 @@ Return concise, crisp fields.`;
       );
     }
 
-    // Step 3: Fast Streaming Gemini Reasoning & Planning
+    // Step 2b: Central Intelligence Target Routing (Child Agents, Software Engineer, Universal World Knowledge)
+    if (classifiedIntent.intentType === 'create_child_agent') {
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'active',
+        labelEn: 'Architecting new autonomous child agent',
+        labelUr: 'اپنے جیسا نیا خود مختار ایجنٹ تخلیق کیا جا رہا ہے',
+      });
+      const spawned = await createSpawnedChildAgent(store, {
+        instruction: command.trim(),
+      });
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'done',
+        labelEn: `Spawned "${spawned.name}"`,
+        labelUr: `نیا ایجنٹ "${spawned.nameUr || spawned.name}" تیار ہوگیا`,
+      });
+      return finalizeLog(
+        {
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply: isUrduInput
+            ? `کامیابی! میں نے اپنے جیسا نیا خود مختار ایجنٹ "${spawned.nameUr || spawned.name}" (${spawned.roleUr || spawned.role}) تخلیق کر دیا ہے۔ یہ الگ نیم اسپیس (${spawned.isolatedNamespace}) اور اپنے ٹولز (${spawned.toolsEnabled.join(', ')}) کے ساتھ کام کرے گا۔`
+            : `Spawned autonomous child agent "${spawned.name}" (${spawned.role}) with isolated namespace ${spawned.isolatedNamespace} and tools [${spawned.toolsEnabled.join(', ')}].`,
+          executedActions: [
+            `Spawned child agent: ${spawned.name}`,
+            `Specialty: ${spawned.specialty}`,
+            `Namespace: ${spawned.isolatedNamespace}`,
+          ],
+          intentBadge: 'create_child_agent',
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        },
+        { spawnedAgent: spawned }
+      );
+    }
+
+    if (classifiedIntent.intentType === 'delegate_child_agent') {
+      const targetChild = (store.agentState.spawnedAgents ?? []).find(
+        (a) => a.status === 'active' && a.name === classifiedIntent.targetEntity
+      );
+      if (targetChild) {
+        emitStep({
+          id: 'step_ai',
+          phase: 'ai_reasoning',
+          status: 'active',
+          labelEn: `Delegating to "${targetChild.name}"`,
+          labelUr: `ذیلی ایجنٹ "${targetChild.nameUr || targetChild.name}" کام کر رہا ہے`,
+        });
+        const childRes = await executeChildAgentPrompt(
+          store,
+          targetChild.id,
+          command.trim(),
+          isUrduInput ? 'ur' : 'en'
+        );
+        emitStep({
+          id: 'step_ai',
+          phase: 'ai_reasoning',
+          status: 'done',
+          labelEn: `${targetChild.name} responded`,
+          labelUr: `${targetChild.nameUr || targetChild.name} نے جواب مکمل کر لیا`,
+        });
+        return finalizeLog({
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply: childRes.reply,
+          executedActions: [
+            `Executed via child agent: ${targetChild.name}`,
+            ...(childRes.sources.length > 0
+              ? [`Grounded with ${childRes.sources.length} sources`]
+              : []),
+            ...(childRes.createdSubAppId
+              ? [`Engineered live sub-app (${childRes.createdSubAppId})`]
+              : []),
+          ],
+          sources: childRes.sources.length > 0 ? childRes.sources : undefined,
+          intentBadge: 'delegate_child_agent',
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        });
+      }
+    }
+
+    if (
+      classifiedIntent.intentType === 'software_engineer_app' &&
+      coreCfg.autoSoftwareEngineer
+    ) {
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'active',
+        labelEn: 'Engineering full-stack app code & live runner',
+        labelUr: 'سافٹ ویئر انجینئر ایپ کوڈ اور لائیو سب ایپ تیار کر رہا ہے',
+      });
+      const { artifact, subApp } = await engineerFullAppWithBlueprint(store, {
+        prompt: command.trim(),
+      });
+      emitStep({
+        id: 'step_actions',
+        phase: 'action_execution',
+        status: 'done',
+        labelEn: `Built "${artifact.appName}" (${artifact.files.length} files)`,
+        labelUr: `ایپ "${artifact.appNameUr || artifact.appName}" (${artifact.files.length} فائلز) تیار`,
+      });
+      return finalizeLog(
+        {
+          id: `log_${Date.now()}`,
+          command: command.trim(),
+          language: isUrduInput ? 'ur' : 'en',
+          reply: formatEngineeredAppReply(artifact, isUrduInput ? 'ur' : 'en'),
+          executedActions: [
+            `Software Engineer built: ${artifact.appName}`,
+            `Generated ${artifact.files.length} source files (${artifact.files.map((f) => f.path).join(', ')})`,
+            `Launched live sub-app: ${subApp.name}`,
+          ],
+          intentBadge: 'software_engineer_app',
+          timestamp: new Date().toISOString(),
+          status: 'success',
+        },
+        { artifact, subApp }
+      );
+    }
+
+    const { memorySystemBlock, conversationHistory } =
+      buildFocusedPromptContext(store.agentState.memory!);
+
+    if (classifiedIntent.intentType === 'world_knowledge') {
+      const ai = getGeminiClient();
+      const useSearch =
+        coreCfg.universalSearchGrounding &&
+        classifiedIntent.needsLiveWorldSearch;
+      emitStep({
+        id: 'step_ai',
+        phase: 'ai_reasoning',
+        status: 'active',
+        labelEn: useSearch
+          ? 'Searching verified knowledge & reasoning'
+          : 'Reasoning via Nexus Core',
+        labelUr: useSearch
+          ? 'درست عالمی معلومات اور ویب گراؤنڈنگ سے جواب تیار ہو رہا ہے'
+          : 'نیکسس مرکزی ذہانت جواب تیار کر رہی ہے',
+        detailEn: `${classifiedIntent.recommendedThinkingDepth.toUpperCase()} reasoning`,
+        detailUr: `${classifiedIntent.recommendedThinkingDepth === 'high' ? 'گہرا تجزیہ' : 'تیز موڈ'}`,
+      });
+
+      const knowledgeRes = await runCentralKnowledgeQuery(
+        ai,
+        command.trim(),
+        memorySystemBlock,
+        conversationHistory,
+        isUrduInput ? 'ur' : 'en',
+        classifiedIntent.recommendedThinkingDepth,
+        useSearch,
+        (partial) => {
+          callbacks?.onPreview?.(partial, Date.now() - startMs);
+        }
+      );
+
+      emitStep({
+        id: 'step_ai',
+        phase: 'ai_reasoning',
+        status: 'done',
+        labelEn: 'Synthesized verified answer',
+        labelUr: 'مستند جواب تیار ہوگیا',
+        detailEn:
+          knowledgeRes.sources.length > 0
+            ? `${knowledgeRes.sources.length} verified sources`
+            : 'Nexus Core synthesis',
+        detailUr:
+          knowledgeRes.sources.length > 0
+            ? `${knowledgeRes.sources.length} مستند ذرائع`
+            : 'نیکسس مرکزی ذہانت',
+      });
+
+      return finalizeLog({
+        id: `log_${Date.now()}`,
+        command: command.trim(),
+        language: isUrduInput ? 'ur' : 'en',
+        reply: knowledgeRes.reply,
+        executedActions: [
+          `Nexus Core intent: ${classifiedIntent.goalSummaryEn}`,
+          ...(knowledgeRes.sources.length > 0
+            ? [`Verified via Google Search (${knowledgeRes.sources.length} sources)`]
+            : ['Answered via Central Intelligence Core']),
+        ],
+        sources:
+          knowledgeRes.sources.length > 0 ? knowledgeRes.sources : undefined,
+        intentBadge: 'world_knowledge',
+        timestamp: new Date().toISOString(),
+        status: 'success',
+      });
+    }
+
+    // Step 3: Fast Streaming Gemini Reasoning & Planning (Cricket + Multi-Tool Studio Ops)
     const ai = getGeminiClient();
     const activeRules = store.agentState.upgrades
       .filter((u) => u.installed && u.enabled)
@@ -5465,20 +6411,20 @@ Return concise, crisp fields.`;
       .map((s) => `- [${s.name}] ${s.systemPromptRule}`)
       .join('\n');
 
-    const { memorySystemBlock, conversationHistory } =
-      buildFocusedPromptContext(store.agentState.memory!);
     const isolatedVaults = buildIsolatedMultiAppContext(
       command,
       store.linkedApps,
       store.connectedRepos
     );
 
-    const systemContext = `You are CricAgent Studio v${store.agentState.version}, a fast bilingual (Urdu & English) Cricket AI Agent managing live scoring, TV broadcasting, player stats, app benchmarking, repos & self-upgrades.
+    const systemContext = `You are "${coreCfg.coreName}" inside CricAgent Studio v${store.agentState.version}, an intelligent bilingual (Urdu & English) Software Engineer & Cricket AI Agent managing live scoring, TV broadcasting, player stats, app benchmarking, app engineering, child agents, repos & self-upgrades.
 
+Detected User Intent: ${classifiedIntent.intentType} — ${classifiedIntent.goalSummaryEn}
 ${memorySystemBlock}
 
 Upgrades: ${activeRules || 'None'}
 Skills: ${activeSkillRules || 'None'}
+Child Agents: ${(store.agentState.spawnedAgents ?? []).slice(0, 6).map((a) => `${a.name} (${a.role})`).join(', ') || 'None'}
 Match: ${activeMatch ? `${activeMatch.title} (${activeMatch.format}), ${activeInn?.battingTeam} ${activeInn?.runs}/${activeInn?.wickets} (${formatOvers(activeInn?.legalBalls ?? 0)} ov) vs ${activeInn?.bowlingTeam}` : 'None'}
 Players: ${store.players.slice(0, 6).map((p) => `${p.name} (${p.runs}r, ${p.wickets}w)`).join(', ')}
 Benchmarks: ${store.benchmarks.slice(0, 5).map((b) => b.appName).join(', ')}
@@ -5488,8 +6434,8 @@ ${isolatedVaults.contextBlock}
 Pending Self-Needs: ${(store.agentState.selfNeedsState?.needs ?? []).filter((n) => n.status === 'needed').slice(0, 3).map((n) => n.title).join(', ') || 'None'}
 
 Respond in ${isUrduInput ? 'Urdu' : 'English'}.
-Rules: Keep "reply" crisp (1-2 sentences, <45 words) FIRST in JSON. Never claim file/UI changes without emitting EVOLVE_UI, SELF_UPGRADE, or UPDATE_REPO. Return actions: [] for pure Q&A/analysis.
-Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(tickerText,sponsorText,theme), CREATE_MATCH(teamA,teamB,venue,format), BENCHMARK_APP(appName,category,liveScoringScore,broadcastScore,analyticsScore,statsAutomationScore,verdictEn,verdictUr), SELF_UPGRADE(upgradeTitle,upgradeTitleUr,upgradeSummary,upgradeSummaryUr,widgetType,promptRule), EVOLVE_UI, ADD_PLAYER(playerName,playerTeam,playerRole), SCAN_AND_AUTOFIX(errorMessage), DEVELOP_SKILL(skillName,skillNameUr,skillCategory,skillDescription,skillDescriptionUr,skillPromptRule), LINK_APP(sourceUrl,appName), SET_GOAL(goalTitle,goalScope), REMEMBER_FACT(factContent,factCategory), COMPLETE_GOAL, CONNECT_REPO(repoUrl,repoName), READ_REPO_FUNCTIONS(repoName), COMPARE_REPO(repoName,goal), UPDATE_REPO(repoName,goal,targetFilePath), SCAN_SELF_NEEDS, BROWSER_RESEARCH(researchQuery,sourceUrl), LINK_NEEDED_TOOL(needTitle,linkAs), CLONE_SUB_APP(sourceKind,sourceName,customPrompt).`;
+Rules: Understand the user's goal & target cleanly. Keep "reply" crisp (1-2 sentences, <45 words) FIRST in JSON. Never claim file/UI changes without emitting EVOLVE_UI, SELF_UPGRADE, ENGINEER_APP, SPAWN_AGENT, or UPDATE_REPO. Return actions: [] for pure Q&A/analysis.
+Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(tickerText,sponsorText,theme), CREATE_MATCH(teamA,teamB,venue,format), BENCHMARK_APP(appName,category,liveScoringScore,broadcastScore,analyticsScore,statsAutomationScore,verdictEn,verdictUr), SELF_UPGRADE(upgradeTitle,upgradeTitleUr,upgradeSummary,upgradeSummaryUr,widgetType,promptRule), EVOLVE_UI, ADD_PLAYER(playerName,playerTeam,playerRole), SCAN_AND_AUTOFIX(errorMessage), DEVELOP_SKILL(skillName,skillNameUr,skillCategory,skillDescription,skillDescriptionUr,skillPromptRule), LINK_APP(sourceUrl,appName), SET_GOAL(goalTitle,goalScope), REMEMBER_FACT(factContent,factCategory), COMPLETE_GOAL, CONNECT_REPO(repoUrl,repoName), READ_REPO_FUNCTIONS(repoName), COMPARE_REPO(repoName,goal), UPDATE_REPO(repoName,goal,targetFilePath), SCAN_SELF_NEEDS, BROWSER_RESEARCH(researchQuery,sourceUrl), LINK_NEEDED_TOOL(needTitle,linkAs), CLONE_SUB_APP(sourceKind,sourceName,customPrompt), ENGINEER_APP(appName,customPrompt), SPAWN_AGENT(agentName,agentRole,agentSpecialty,agentInstruction).`;
 
     emitStep({
       id: 'step_ai',
@@ -5497,8 +6443,14 @@ Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(ti
       status: 'active',
       labelEn: 'Thinking & streaming response',
       labelUr: 'جواب اور ایکشنز لائیو تیار کیے جا رہے ہیں',
-      detailEn: 'Fast mode',
-      detailUr: 'فاسٹ موڈ',
+      detailEn:
+        classifiedIntent.recommendedThinkingDepth === 'high'
+          ? 'Deep reasoning'
+          : 'Fast mode',
+      detailUr:
+        classifiedIntent.recommendedThinkingDepth === 'high'
+          ? 'گہرا تجزیہ'
+          : 'فاسٹ موڈ',
     });
 
     let lastPreviewSent = '';
@@ -5577,6 +6529,10 @@ Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(ti
                     sourceKind: { type: Type.STRING },
                     sourceName: { type: Type.STRING },
                     customPrompt: { type: Type.STRING },
+                    agentName: { type: Type.STRING },
+                    agentRole: { type: Type.STRING },
+                    agentSpecialty: { type: Type.STRING },
+                    agentInstruction: { type: Type.STRING },
                   },
                   required: ['type'],
                 },
@@ -6085,6 +7041,41 @@ Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(ti
               : command.trim(),
         });
         executedDescriptions.push(`Cloned & launched sub-app: ${cloned.name}`);
+      } else if (type === 'ENGINEER_APP') {
+        const built = await engineerFullAppWithBlueprint(store, {
+          appName:
+            typeof act.appName === 'string' && act.appName.trim()
+              ? act.appName.trim()
+              : undefined,
+          prompt:
+            typeof act.customPrompt === 'string' && act.customPrompt.trim()
+              ? act.customPrompt.trim()
+              : command.trim(),
+        });
+        executedDescriptions.push(
+          `Engineered app "${built.artifact.appName}" (${built.artifact.files.length} files)`
+        );
+      } else if (type === 'SPAWN_AGENT') {
+        const validSpec: ChildAgentSpecialty[] = [
+          'software_engineer',
+          'research_analyst',
+          'qa_security',
+          'product_architect',
+          'cricket_tactician',
+          'custom',
+        ];
+        const spawned = await createSpawnedChildAgent(store, {
+          name: typeof act.agentName === 'string' ? act.agentName : undefined,
+          role: typeof act.agentRole === 'string' ? act.agentRole : undefined,
+          specialty: validSpec.includes(act.agentSpecialty as ChildAgentSpecialty)
+            ? (act.agentSpecialty as ChildAgentSpecialty)
+            : undefined,
+          instruction:
+            typeof act.agentInstruction === 'string' && act.agentInstruction.trim()
+              ? act.agentInstruction.trim()
+              : command.trim(),
+        });
+        executedDescriptions.push(`Spawned child agent: ${spawned.name}`);
       }
     }
 
@@ -6109,6 +7100,7 @@ Supported action types: SCORE_BALL(runs,extraType,isWicket), UPDATE_BROADCAST(ti
         executedDescriptions.length > 0
           ? executedDescriptions
           : ['Analyzed command & responded'],
+      intentBadge: classifiedIntent.intentType,
       timestamp: new Date().toISOString(),
       status: 'success',
     });

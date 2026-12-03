@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Link2,
   Loader2,
   Mic,
@@ -25,6 +26,8 @@ import type {
   AgentCommandLog,
   AgentState,
   AgentTraceStep,
+  CentralIntelligenceConfig,
+  ChildAgentSpecialty,
   ClonedSubApp,
   ConnectedRepo,
   FocusStrictness,
@@ -33,6 +36,7 @@ import type {
   MatchState,
   MemoryFact,
 } from '../types/cricket';
+import { sanitizeDisplayHref } from '../utils/appConnectorHelpers';
 import { calcCurrentRunRate, formatOvers } from '../utils/cricketEngine';
 import { UI_COPY } from '../utils/i18n';
 import { getActiveGoal } from '../utils/memoryEngine';
@@ -48,6 +52,7 @@ import {
 } from '../utils/voiceHelpers';
 import { AgentMemoryPanel } from './AgentMemoryPanel';
 import { AgentSelfNeedsPanel } from './AgentSelfNeedsPanel';
+import { CentralIntelligencePanel } from './CentralIntelligencePanel';
 import { SelfHealingDebugPanel } from './SelfHealingDebugPanel';
 import { SkillsStudioPanel } from './SkillsStudioPanel';
 import { UpgradeWidgets } from './UpgradeWidgets';
@@ -118,6 +123,26 @@ interface AgentHubViewProps {
     needId: string,
     status: 'dismissed' | 'needed'
   ) => Promise<void>;
+  onUpdateCentralCore: (
+    patch: Partial<CentralIntelligenceConfig>
+  ) => Promise<void>;
+  onEngineerApp: (payload: {
+    appName?: string;
+    prompt: string;
+  }) => Promise<void>;
+  onCreateChildAgent: (payload: {
+    name?: string;
+    role?: string;
+    specialty?: ChildAgentSpecialty;
+    instruction: string;
+  }) => Promise<void>;
+  onRunChildAgent: (payload: {
+    agentId: string;
+    prompt: string;
+    language?: LanguageMode;
+  }) => Promise<void>;
+  onToggleChildAgent: (agentId: string) => Promise<void>;
+  onDeleteChildAgent: (agentId: string) => Promise<void>;
   onNavigateTab: (tab: 'scorer' | 'broadcast' | 'players' | 'benchmarks') => void;
 }
 
@@ -147,6 +172,12 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
   onBrowserResearch,
   onLinkSelfNeed,
   onDismissSelfNeed,
+  onUpdateCentralCore,
+  onEngineerApp,
+  onCreateChildAgent,
+  onRunChildAgent,
+  onToggleChildAgent,
+  onDeleteChildAgent,
   onNavigateTab,
 }) => {
   const copy = UI_COPY[language];
@@ -232,17 +263,17 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
     language === 'ur'
       ? [
           'اسکور میں 4 رنز کا اضافہ کرو اور بابر اعظم کے اسٹیٹس اپ ڈیٹ کرو',
-          'لائیو براڈکاسٹ ٹکر کو اردو اور انگلش میں اپ ڈیٹ کرو',
+          'ایک مکمل اسمارٹ انوینٹری اور سیلز ویب ایپ بناؤ',
+          'اپنے جیسا ایک نیا سکیورٹی آڈیٹر ایجنٹ بناؤ',
+          'کوانٹم کمپیوٹنگ کیا ہے اور یہ جدید AI کو کیسے بدل رہی ہے؟',
           'CricClubs ایپ کا جائزہ لو اور بتاؤ اس میں کیا کمی ہے',
-          'خود کو اپ گریڈ کرو: بیک اینڈ API اور فرنٹ اینڈ UI کے ساتھ نیا پاور پلے پریشر میٹر بناؤ',
-          'کمانڈ کنسول کو جدید مگر یوزر کے لیے آسان ڈیزائن کرو',
         ]
       : [
           'Score a 6 and update live broadcast ticker with milestone alert',
+          'Build a Smart Expense & Budget Splitter web app with categories',
+          'Create a new autonomous QA security auditor agent like yourself',
+          'Explain how HTTP/3 QUIC works compared to TCP with latest standards',
           'Review Stumps cricket app and compare with our broadcast tools',
-          'Create a T20 match between Islamabad Titans and Peshawar Hawks',
-          'Upgrade yourself: add a backend API and frontend UI for Powerplay NRR Delta Lab',
-          'Redesign the command console to be modern yet easy for users',
         ];
 
   const quickCommands =
@@ -1280,7 +1311,7 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
                       </div>
                     </div>
                     <p
-                      className={`mt-1.5 text-sm leading-relaxed ${
+                      className={`mt-1.5 text-sm leading-relaxed whitespace-pre-line ${
                         log.status === 'error'
                           ? 'text-red-500'
                           : isDarkConsole
@@ -1291,12 +1322,41 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
                     >
                       {log.reply}
                     </p>
+                    {log.sources && log.sources.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {log.sources.map((src, sIdx) => {
+                          const safeHref = sanitizeDisplayHref(src.url);
+                          if (!safeHref) return null;
+                          return (
+                            <a
+                              key={`${log.id}_src_${sIdx}`}
+                              href={safeHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                                isDarkConsole
+                                  ? 'border-slate-700 bg-slate-900 text-emerald-300 hover:border-emerald-500'
+                                  : 'border-slate-200 bg-slate-50 text-emerald-800 hover:border-emerald-600'
+                              }`}
+                            >
+                              <span>{src.title}</span>
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </a>
+                          );
+                        })}
+                      </div>
+                    )}
                     {log.executedActions.length > 0 && (
                       <div
                         className={`mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs ${
                           isDarkConsole ? 'text-emerald-400' : 'text-emerald-800'
                         }`}
                       >
+                        {log.intentBadge && (
+                          <span className="font-mono text-[11px] opacity-80">
+                            [{log.intentBadge}]
+                          </span>
+                        )}
                         {log.executedActions.map((act, idx) => (
                           <span key={idx} className="inline-flex items-center gap-1">
                             <Check className="h-3 w-3" aria-hidden="true" />
@@ -1579,6 +1639,28 @@ export const AgentHubView: React.FC<AgentHubViewProps> = ({
           </div>
         </aside>
       </div>
+
+      {/* Universal Central Intelligence, Software Engineer Studio & Child Agents Fleet */}
+      <CentralIntelligencePanel
+        centralCore={agentState.centralCore}
+        spawnedAgents={agentState.spawnedAgents ?? []}
+        engineeredApps={agentState.engineeredApps ?? []}
+        language={language}
+        onUpdateCoreConfig={onUpdateCentralCore}
+        onEngineerApp={onEngineerApp}
+        onCreateChildAgent={onCreateChildAgent}
+        onRunChildAgent={onRunChildAgent}
+        onToggleChildAgent={onToggleChildAgent}
+        onDeleteChildAgent={onDeleteChildAgent}
+        onOpenLiveRunner={() => {
+          onNavigateTab('benchmarks');
+          window.setTimeout(() => {
+            document
+              .getElementById('subapp-runner-section')
+              ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 80);
+        }}
+      />
 
       {/* Expanded Multi-Tier Context Memory & Goal Focus Control */}
       <AgentMemoryPanel

@@ -8,7 +8,7 @@ import type {
 } from '../types/cricket';
 
 export function buildIsolatedNamespace(
-  kind: 'app' | 'repo',
+  kind: 'app' | 'repo' | 'child-agent',
   name: string,
   id: string
 ): string {

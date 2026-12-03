@@ -442,6 +442,24 @@ export default function App() {
             onDismissSelfNeed={(needId, status) =>
               postAndUpdate('/api/agent/needs/dismiss', { needId, status })
             }
+            onUpdateCentralCore={(patch) =>
+              postAndUpdate('/api/agent/core/config', patch)
+            }
+            onEngineerApp={(payload) =>
+              postAndUpdate('/api/agent/engineer/build', payload)
+            }
+            onCreateChildAgent={(payload) =>
+              postAndUpdate('/api/agent/spawn/create', payload)
+            }
+            onRunChildAgent={(payload) =>
+              postAndUpdate('/api/agent/spawn/run', payload)
+            }
+            onToggleChildAgent={(agentId) =>
+              postAndUpdate('/api/agent/spawn/toggle', { agentId })
+            }
+            onDeleteChildAgent={(agentId) =>
+              postAndUpdate('/api/agent/spawn/delete', { agentId })
+            }
             onNavigateTab={(tab) => setActiveTab(tab)}
           />
         )}

@@ -229,6 +229,7 @@ export interface AgentTraceStep {
   id: string;
   phase:
     | 'memory_context'
+    | 'intent_routing'
     | 'match_telemetry'
     | 'external_sources'
     | 'ai_reasoning'
@@ -252,6 +253,8 @@ export interface AgentCommandLog {
   status: 'success' | 'error';
   durationMs?: number;
   traceSteps?: AgentTraceStep[];
+  sources?: BrowserResearchSource[];
+  intentBadge?: string;
 }
 
 export interface BroadcastConfig {
@@ -548,6 +551,116 @@ export interface AgentSelfNeedsState {
   researchLogs: BrowserResearchLog[];
 }
 
+export type CorePersonaMode =
+  | 'universal_architect'
+  | 'software_engineer'
+  | 'cricket_specialist';
+
+export type CoreReasoningDepth = 'adaptive' | 'fast' | 'deep';
+
+export type CommandIntentTarget =
+  | 'cricket_ops'
+  | 'world_knowledge'
+  | 'software_engineer_app'
+  | 'create_child_agent'
+  | 'delegate_child_agent'
+  | 'code_repo_ops'
+  | 'self_evolution'
+  | 'memory_or_goal';
+
+export interface IntentClassificationResult {
+  intentType: CommandIntentTarget;
+  targetEntity?: string;
+  needsLiveWorldSearch: boolean;
+  recommendedThinkingDepth: 'low' | 'high';
+  confidence: number;
+  goalSummaryEn: string;
+  goalSummaryUr: string;
+  cleanQuery: string;
+}
+
+export interface CentralIntelligenceConfig {
+  coreName: string;
+  personaMode: CorePersonaMode;
+  reasoningDepth: CoreReasoningDepth;
+  universalSearchGrounding: boolean;
+  autoSoftwareEngineer: boolean;
+  lastClassifiedIntent?: {
+    intentType: CommandIntentTarget;
+    targetEntity?: string;
+    goalSummaryEn: string;
+    goalSummaryUr: string;
+    confidence: number;
+    classifiedAt: string;
+  };
+  updatedAt: string;
+}
+
+export type ChildAgentSpecialty =
+  | 'software_engineer'
+  | 'research_analyst'
+  | 'qa_security'
+  | 'product_architect'
+  | 'cricket_tactician'
+  | 'custom';
+
+export type ChildAgentTool =
+  | 'google_search'
+  | 'app_builder'
+  | 'code_architect'
+  | 'sub_agent_spawner';
+
+export interface ChildAgentRunLog {
+  id: string;
+  prompt: string;
+  reply: string;
+  language: LanguageMode;
+  sources?: BrowserResearchSource[];
+  createdSubAppId?: string;
+  executedAt: string;
+}
+
+export interface SpawnedAgent {
+  id: string;
+  name: string;
+  nameUr: string;
+  role: string;
+  roleUr: string;
+  specialty: ChildAgentSpecialty;
+  status: 'active' | 'paused';
+  isolatedNamespace: string;
+  systemInstruction: string;
+  toolsEnabled: ChildAgentTool[];
+  pinnedKnowledge: string[];
+  parentAgentVersion: string;
+  createdAt: string;
+  lastRunAt?: string;
+  runLogs: ChildAgentRunLog[];
+}
+
+export interface EngineeredFileSpec {
+  path: string;
+  language: 'typescript' | 'tsx' | 'json' | 'markdown';
+  purposeEn: string;
+  purposeUr: string;
+  code: string;
+}
+
+export interface SoftwareBlueprintArtifact {
+  id: string;
+  appName: string;
+  appNameUr: string;
+  taglineEn: string;
+  taglineUr: string;
+  techStack: string[];
+  architectureSummaryEn: string;
+  architectureSummaryUr: string;
+  files: EngineeredFileSpec[];
+  linkedSubAppId?: string;
+  createdByAgentName: string;
+  createdAt: string;
+}
+
 export interface AgentState {
   version: string;
   capabilities: string[];
@@ -558,6 +671,9 @@ export interface AgentState {
   uiConfig?: UiEvolutionConfig;
   memory?: AgentMemoryState;
   selfNeedsState?: AgentSelfNeedsState;
+  centralCore?: CentralIntelligenceConfig;
+  spawnedAgents?: SpawnedAgent[];
+  engineeredApps?: SoftwareBlueprintArtifact[];
 }
 
 export type SubAppSourceKind = 'linked_app' | 'connected_repo' | 'custom_prompt';
